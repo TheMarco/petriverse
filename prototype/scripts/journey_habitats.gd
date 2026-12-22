@@ -43,7 +43,9 @@ static func enter(run: RefCounted) -> void:
 	if not available(run):
 		return
 	run.habitat_history[run.encounter_key()] = run.habitat_choice
-	if run.habitat_choice=="refuge":
+	if run.harvest.spec.get("current_fork",false):
+		run.harvest.Passage.arrange(run)
+	elif run.habitat_choice=="refuge":
 		var blooms := {}
 		for body in run.enemies:
 			if body.kind=="food":
@@ -52,7 +54,8 @@ static func enter(run: RefCounted) -> void:
 				blooms[body.bloom_id].append(body)
 		for bodies in blooms.values():
 			trim_bloom(run,bodies)
-		run.harvest.visitor_at = 36.0
+	if run.habitat_choice=="refuge":
+		run.harvest.visitor_at = 16.0 if run.harvest.spec.get("revision",0)>=2 else 36.0
 
 static func hunter_arrives(run: RefCounted, wave: int) -> bool:
 	return not available(run) or run.habitat_choice!="refuge" or wave%2==0

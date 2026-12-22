@@ -32,10 +32,38 @@ func photograph() -> Image:
 	if game.get("optics") != null:
 		game.optics.visible = false
 		game.optics.backbuffer.visible = false
-	await process_frame
-	await process_frame
-	RenderingServer.force_draw(false, 0.0)
-	return root.get_texture().get_image()
+	return await read_frame()
+
+func read_frame() -> Image:
+	RenderingServer.render_loop_enabled = true
+	await RenderingServer.frame_post_draw
+	var image := game.get_viewport().get_texture().get_image()
+	RenderingServer.render_loop_enabled = false
+	return image
+
+func check_grain_motion() -> void:
+	# At a known speed, the three interleaved groups must land zero, one and
+	# two pixels ahead of their last CPU position on the very same frame.
+	var tracers = game.microscope.water_tracers
+	tracers.reparent(root)
+	tracers.transform = Transform2D.IDENTITY
+	tracers.show()
+	game.hide()
+	var mesh: MultiMesh = tracers.cloud.multimesh
+	mesh.visible_instance_count = 3
+	for i in 3:
+		mesh.set_instance_transform_2d(i,Transform2D(0.,Vector2(500.5,400.5+i*20)))
+		mesh.set_instance_custom_data(i,Color(.7,1.,0.,.5))
+		mesh.set_instance_color(i,Color(1.,0.,0.,1.))
+	tracers.cloud.material.set_shader_parameter("group_age",Vector3(0.,1./60.,2./60.))
+	var image := await read_frame()
+	for i in 3:
+		var y := 400+i*20
+		var peak := 495
+		for x in range(496,506):
+			if image.get_pixel(x,y).b>image.get_pixel(peak,y).b: peak = x
+		expect(peak==500+i,"Grain group %d follows its velocity between updates (peak x=%d)" % [i,peak])
+	tracers.queue_free()
 
 func comparison(a: Image, b: Image) -> Dictionary:
 	var samples := 0
@@ -146,6 +174,7 @@ func review() -> void:
 	game.restart()
 	var restarted: Image = await photograph()
 	expect(comparison(initial, restarted).mean_difference < 0.0001, "Restart restores the same background image and currents")
+	await check_grain_motion()
 	game.queue_free()
 	print("POND PIXELS: %d checks; %d failures" % [checks, failures])
 	quit(0 if failures == 0 else 1)

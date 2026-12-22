@@ -47,7 +47,8 @@ static func step(run: RefCounted, delta: float) -> void:
 	var age: float = run.stage_elapsed-float(event.at)
 	if age>=-8.0 and not event.warned:
 		event.warned = true
-		run.harvest.ecology.announce(sample(run).title+" · arrives in 8s")
+		if age<0.0:
+			run.harvest.ecology.announce(sample(run).title+" · arrives in %ds" % ceili(-age))
 	if age<0.0 or age>32.0:
 		return
 	if not event.born:

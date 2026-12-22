@@ -18,6 +18,9 @@ func _initialize() -> void:
 	var font_notice := FileAccess.get_file_as_string("res://assets/fonts/OFL.txt")
 	if not font_notice.is_empty():
 		file.store_string("\nInter typeface\n==============\n"+font_notice+"\n")
+	var bindings := "res://native/godot-cpp-LICENSE.txt"
+	if FileAccess.file_exists(bindings):
+		file.store_string("\ngodot-cpp\n=========\n"+FileAccess.get_file_as_string(bindings)+"\n")
 	file.close()
 	print("Wrote engine and third-party notices.")
 	quit()

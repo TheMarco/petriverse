@@ -10,9 +10,9 @@ const BOSS_FIELDS := ["variant", "hit_cycle", "attack_count", "gate_ids", "open_
 const HABITAT_FIELDS := ["habitat_choice", "habitat_confirmed", "habitat_applied", "habitat_history"]
 const AMOEBA_FIELDS := ["phase","target_node","captive_node","site_nodes","destination","reach_point","ingest_axis","reach_age","digestion_age","rest_age","arm_extension","victim_home","search_after"]
 const LIVING_FIELDS := ["destination","target_id","target_node","site_nodes","latched","action_clock","stored_food","daughter","sector","spawning"]
-const RUN_FIELDS := ["rescued_specimens", "mastery_awards", "lesson_step", "lesson_nodes", "stage_index", "state", "score", "integrity", "max_integrity", "growth_roles", "guardian_spent", "guardian_recovery", "guardian_resting", "guardian_block_serial", "last_repair_encounter", "kills", "elapsed", "stage_elapsed", "biomass", "total_food", "total_rescued", "completed_dishes", "colony_id", "retries", "run_seed", "next_enemy_id", "boss_defeated", "mutations", "offered_mutations", "seen_species", "discovery_serial", "last_discovery", "best_capture", "loops_drawn", "capture_serial", "last_capture", "contact_time", "last_contacts", "residuals"]
+const RUN_FIELDS := ["replaying_recipe", "rescued_specimens", "mastery_awards", "lesson_step", "lesson_nodes", "stage_index", "state", "score", "integrity", "max_integrity", "growth_roles", "guardian_spent", "guardian_recovery", "guardian_resting", "guardian_block_serial", "last_repair_encounter", "kills", "elapsed", "stage_elapsed", "biomass", "total_food", "total_rescued", "completed_dishes", "colony_id", "retries", "run_seed", "next_enemy_id", "boss_defeated", "mutations", "offered_mutations", "seen_species", "discovery_serial", "last_discovery", "best_capture", "loops_drawn", "capture_serial", "last_capture", "contact_time", "last_contacts", "residuals"]
 const ENEMY_FIELDS := ["cradle_open_age", "story", "gate_ids", "shield_remaining", "cradle", "visitor", "bloom_releases", "hunt_target", "hunt_time", "forage_remaining", "foraging_done", "fed_remaining", "carried_food", "bloom_id", "id", "nucleus", "speed", "heading", "health", "age", "kind", "form", "stunned", "slowed", "hit_flash", "shield_flash", "pair_angle", "pair_span", "lure_vector", "lure_elapsed"]
-const HARVEST_FIELDS := ["last_refill", "visitor_at", "visitor_spawned", "nourishment", "poison_taken", "next_bloom", "next_threat", "blooms", "rotation", "loss_reason", "loss_title", "rescued", "purified", "defended", "hunters_captured", "final_surge_enabled", "final_surge_started", "final_surge_start_time", "final_surge_rapid", "final_surge_needed", "final_surge_captured", "final_surge_ids", "visited", "clean_food", "threats_spawned", "spores_spawned", "next_spore", "tide", "boss_hits", "last_time"]
+const HARVEST_FIELDS := ["last_loop", "passage", "fracture_supplied", "last_refill", "visitor_at", "visitor_spawned", "nourishment", "poison_taken", "next_bloom", "next_threat", "blooms", "rotation", "loss_reason", "loss_title", "rescued", "purified", "defended", "hunters_captured", "final_surge_enabled", "final_surge_started", "final_surge_start_time", "final_surge_rapid", "final_surge_needed", "final_surge_captured", "final_surge_ids", "visited", "clean_food", "threats_spawned", "spores_spawned", "next_spore", "tide", "boss_hits", "last_time"]
 
 static func fields(object: RefCounted, names: Array) -> Dictionary:
 	var result := {}
@@ -92,6 +92,7 @@ static func restore(run: RefCounted, data: Dictionary) -> bool:
 	apply(run.nudge,data.get("nudge",{}),NUDGE_FIELDS)
 	run.mastery_awards.clear()
 	run.rescued_specimens.clear()
+	run.replaying_recipe = false
 	apply(run, data.run, RUN_FIELDS)
 	if not data.run.has("growth_roles"):
 		# Older journeys resume with a useful default, without inserting a new

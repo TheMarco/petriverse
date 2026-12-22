@@ -20,7 +20,13 @@ const VOICE_LIMIT := 10
 
 var music_volume := 0.65
 var effects_volume := 0.70
+var narration_volume := 0.85
 var muted := false
+var last_urgent := -20.0
+var last_dock := -1
+var side_buses: Array[String] = []
+var last_arrival := -1
+var warned_rescue := -1
 var narration_active := false
 var enabled := true
 var preferences_path := "user://preferences.cfg"
@@ -54,6 +60,16 @@ var events_played: Dictionary = {}
 
 func _ready() -> void:
 	load_preferences()
+	# Keep cues close to the center so one speaker still carries the warning.
+	for side in [-1,1]:
+		var bus := "Water %d %d" % [get_instance_id(),side]
+		var index := AudioServer.bus_count
+		AudioServer.add_bus()
+		AudioServer.set_bus_name(index,bus)
+		var panner := AudioEffectPanner.new()
+		panner.pan = .38*side
+		AudioServer.add_bus_effect(index,panner)
+		side_buses.append(bus)
 	for name in EFFECTS + ["pond"] + TRACKS + LAYERS:
 		var path: String = ROOT + TRACK_FILES.get(name,name) + ".ogg"
 		if ResourceLoader.exists(path):
@@ -95,6 +111,7 @@ func load_preferences() -> void:
 		return
 	music_volume = clampf(float(config.get_value("audio", "music", 0.65)), 0.0, 1.0)
 	effects_volume = clampf(float(config.get_value("audio", "effects", 0.70)), 0.0, 1.0)
+	narration_volume = clampf(float(config.get_value("audio", "narration", 0.85)), 0.0, 1.0)
 	muted = bool(config.get_value("audio", "muted", false))
 
 func save_preferences() -> void:
@@ -102,6 +119,7 @@ func save_preferences() -> void:
 	config.load(preferences_path)
 	config.set_value("audio", "music", music_volume)
 	config.set_value("audio", "effects", effects_volume)
+	config.set_value("audio", "narration", narration_volume)
 	config.set_value("audio", "muted", muted)
 	config.save(preferences_path)
 
@@ -111,6 +129,10 @@ func set_music_volume(value: float) -> void:
 
 func set_effects_volume(value: float) -> void:
 	effects_volume = clampf(value, 0.0, 1.0)
+	save_preferences()
+
+func set_narration_volume(value: float) -> void:
+	narration_volume = clampf(value, 0.0, 1.0)
 	save_preferences()
 
 func toggle_mute() -> void:
@@ -191,7 +213,10 @@ func update_layers(run: RefCounted, delta: float) -> void:
 		var gain: float = master*layer_gains[name]*pause_gain*boot_fade
 		layers[name].volume_db = gain_db(0.0 if muted or not enabled else gain)
 
-func play_effect(name: String, gain: float = 1.0, pitch: float = 1.0) -> void:
+func play_effect(name: String, gain: float = 1.0, pitch: float = 1.0, side: int = 0) -> void:
+	if name in ["injury","warning"]: last_urgent = clock
+	if name in ["mote","absorb","connect"] and clock-last_urgent<.9:
+		gain *= .22
 	# Swept pointer events and simultaneous damage cannot flood the mix.
 	if float(recent.get(name, -100.0)) > clock - 0.065:
 		return
@@ -212,6 +237,7 @@ func play_effect(name: String, gain: float = 1.0, pitch: float = 1.0) -> void:
 			voice.stop()
 		else:
 			return
+	voice.bus = "Master" if side==0 or side_buses.is_empty() else side_buses[0 if side<0 else 1]
 	voice.stream = streams[source]
 	voice.pitch_scale = clampf(pitch, 0.6, 3.4)
 	voice.set_meta("gain", gain)
@@ -224,6 +250,10 @@ func schedule(name: String, delay: float, gain: float = 1.0, pitch: float = 1.0)
 	pending.append({"name": name, "remaining": delay, "gain": gain, "pitch": pitch})
 
 func reset_run() -> void:
+	last_urgent = -20.0
+	last_dock = -1
+	last_arrival = -1
+	warned_rescue = -1
 	last_phage_burst = ""
 	for voice in voices:
 		voice.stop()
@@ -268,6 +298,19 @@ func sync(run: RefCounted, delta: float) -> void:
 			last_phage_burst = key
 			play_effect("fracture",0.24,0.78)
 			schedule("absorb",0.28,0.30)
+	if run.journey and run.state=="active":
+		for group in run.phages.clusters:
+			if group.host_id>=0 and group.age<.2 and group.id!=last_dock:
+				last_dock = group.id
+				for i in 3: schedule("connect",.11*i,.25,[1.0,1.26,1.5][i])
+		for body in run.enemies:
+			var side := signi(roundi(body.nucleus.x-run.board.center.x))
+			if body.kind in ["drifter","shellback","twinspore","divider"] and body.age<.18 and body.id>last_arrival:
+				last_arrival = body.id
+				play_effect("swell",.23,.86,side)
+			if body.kind=="amoeba" and body.captive_node>=0 and body.rescue_remaining()<5 and body.id!=warned_rescue:
+				warned_rescue = body.id
+				play_effect("warning",.48,1.22,side)
 	if run.capture_serial != last_capture:
 		last_capture = run.capture_serial
 		play_effect("close", 0.65)
@@ -285,7 +328,9 @@ func sync(run: RefCounted, delta: float) -> void:
 			schedule("mastery",0.9,0.32)
 			last_mastery = clock
 		if run.last_capture.get("armor_hits", 0) > 0:
-			schedule("fracture", 0.12, 0.65)
+			schedule("fracture", 0.12, 0.65,1.48)
+		elif run.last_capture.get("prey_kinds",[]).has("shellback"):
+			schedule("fracture",.12,.56,.72)
 		last_path.clear()
 	else:
 		var path: Array = run.selection.path
@@ -317,6 +362,9 @@ func sync(run: RefCounted, delta: float) -> void:
 		last_warning = clock
 
 func _exit_tree() -> void:
+	for bus in side_buses:
+		var index := AudioServer.get_bus_index(bus)
+		if index>0: AudioServer.remove_bus(index)
 	# Release active Ogg playback before its source streams on scene shutdown.
 	# This also makes returning from an embedded/test scene deterministic.
 	for player in music + voices + layers.values():

@@ -1,7 +1,6 @@
 extends "res://scripts/hud.gd"
 const Journey = preload("res://scripts/journey_plan.gd")
 const MotherAppearance = preload("res://scripts/mother_appearance.gd")
-const LoopStrain = preload("res://scripts/loop_strain.gd")
 const Guidance = preload("res://scripts/journey_guidance.gd")
 const TitleScreen = preload("res://scripts/title_screen.gd")
 var title_screen := TitleScreen.new()
@@ -23,6 +22,7 @@ const JOURNAL := Rect2(222, 96, 836, 716)
 const COLONIES := Rect2(241, 170, 798, 540)
 const RENAME := Rect2(370, 296, 540, 290)
 const CONFIRM := Rect2(390, 290, 500, 300)
+var selection_view: Dictionary = {}
 var advanced_open := false
 var new_button: Button
 var compare_button: Button
@@ -31,6 +31,11 @@ var advanced_button: Button
 var pond_button: Button
 var pond_previous: Button
 var pond_next: Button
+var favorite_button: Button
+var calm_button: Button
+var replay_button: Button
+var print_button: Button
+var printing := false
 var habitat_buttons: Array[Button] = []
 var growth_buttons: Array[Button] = []
 var colony_buttons: Array[Button] = []
@@ -42,6 +47,9 @@ var travel_button: Button
 var help_button: Button
 var help_close: Button
 var journal_page := 0
+var journal_filter := 0
+var filter_button: Button
+const FILTERS := ["Most recent", "Unwatched", "Seen", "Stillwater", "Glassgarden", "Blue Deep", "Tactics"]
 var journal_films: Array[Button] = []
 var film_watch_button: Button
 var film_later_button: Button
@@ -88,12 +96,17 @@ func _ready() -> void:
 	advanced_button = button("Advanced starting colonies", Vector2.ZERO, Vector2(320, 40), toggle_advanced)
 	continue_button = button("Continue your journey", Vector2.ZERO, Vector2(320, 50), game.resume_journey)
 	pond_button = button("Visit your home pond", Vector2.ZERO, Vector2(320, 40), game.toggle_home_pond)
+	favorite_button = button("Favorite",Vector2(RIGHT,502),Vector2(COLUMN,38),game.home_pond.favorite)
+	calm_button = button("Quiet view",Vector2(LEFT,682),Vector2(COLUMN,38),game.home_pond.toggle_calm)
+	print_button = button("Save postcard",Vector2(LEFT,729),Vector2(COLUMN,38),save_postcard)
+	replay_button = button("Replay this current",Vector2(514,820),Vector2(252,42),game.replay_current)
 	pond_previous = button("Previous residents", Vector2(430, 812), Vector2(200, 40), game.home_pond.turn_page.bind(-1))
 	pond_next = button("More residents", Vector2(650, 812), Vector2(200, 40), game.home_pond.turn_page.bind(1))
 	for i in 2:
 		habitat_buttons.append(button("Take the food-rich route" if i == 0 else "Take the sheltered route", Vector2(CHOICE.position.x + 32 + i * 366, CHOICE.position.y + 416), Vector2(320, 46), game.choose_habitat.bind("bloom" if i == 0 else "refuge")))
 	growth_buttons.append(button("Grow a guard organelle",Vector2(CHOICE.position.x+32,CHOICE.position.y+416),Vector2(320,50),game.choose_growth_role.bind("guard")))
 	growth_buttons.append(button("Grow a feeder organelle",Vector2(CHOICE.position.x+398,CHOICE.position.y+416),Vector2(320,50),game.choose_growth_role.bind("feeder")))
+	filter_button = button("Most recent",JOURNAL.position+Vector2(36,23),Vector2(171,38),change_filter)
 	journal_close = button("Close", Vector2(JOURNAL.end.x - 24 - snug("Close", "J"), JOURNAL.position.y + 22), Vector2(snug("Close", "J"), 38), game.toggle_journal, "J")
 	UI.style_button(journal_close, "quiet", 14)
 	repair_button = button("Repair", Vector2.ZERO, Vector2(320, 44), game.repair_and_travel)
@@ -146,7 +159,7 @@ func _ready() -> void:
 	refresh()
 
 func managed_controls() -> Array:
-	return [pause_button, restart_button, debug_button, mode_button, motion_button, center_button, sound_button, journal_button, film_watch_button, film_later_button, help_button, help_close, new_button, continue_button, pond_button, advanced_button, experiments_button, compare_button, pond_previous, pond_next, journal_close, journal_previous, journal_next, repair_button, travel_button, rename_button, name_blocker, name_input, name_save, name_cancel, confirm_keep, confirm_replace] + journal_films + habitat_buttons + growth_buttons + colony_buttons + cards + trait_tooltips
+	return [favorite_button,calm_button,replay_button,print_button,filter_button, pause_button, restart_button, debug_button, mode_button, motion_button, center_button, sound_button, journal_button, film_watch_button, film_later_button, help_button, help_close, new_button, continue_button, pond_button, advanced_button, experiments_button, compare_button, pond_previous, pond_next, journal_close, journal_previous, journal_next, repair_button, travel_button, rename_button, name_blocker, name_input, name_save, name_cancel, confirm_keep, confirm_replace] + journal_films + habitat_buttons + growth_buttons + colony_buttons + cards + trait_tooltips
 
 ## Each screen lists only the controls it needs; everything else is hidden.
 func refresh() -> void:
@@ -154,6 +167,11 @@ func refresh() -> void:
 		return
 	var run = game.run
 	var state: String = run.state
+	if state in ["active","paused"]:
+		var via_keys: bool = game.navigation.focus_id>=0 or game.navigation.nudge_armed
+		selection_view = Guidance.selection_view(run,game.click_mode or via_keys,game.capture_feedback.warning_remaining>0)
+	else:
+		selection_view = {}
 	var home: bool = state == "home"
 	var habitat: bool = home and game.home_pond_open
 	var confirming: bool = not game.pending_new_colony.is_empty()
@@ -168,15 +186,17 @@ func refresh() -> void:
 		place(confirm_replace, Vector2(CONFIRM.get_center().x + 12, CONFIRM.end.y - 76), Vector2(200, 44), "danger", "Start new journey", "", 15)
 		shown.append_array([name_blocker, confirm_keep, confirm_replace])
 	elif game.journal_open:
-		shown.append(journal_close)
+		filter_button.text = FILTERS[journal_filter]+"  ›"
+		shown.append_array([journal_close,filter_button])
+		var entries := journal_entries()
 		for slot in JOURNAL_PAGE_SIZE:
 			var i := journal_page*JOURNAL_PAGE_SIZE+slot
-			if i<Journey.SPECIES.size() and game.creature_cinema!=null:
-				var id: String = Journey.SPECIES[i].id
+			if i<entries.size() and game.creature_cinema!=null:
+				var id: String = entries[i].id
 				if game.journey_profile.discovered.has(id) or run.seen_species.has(id): shown.append(journal_films[slot])
 		if journal_page > 0:
 			shown.append(journal_previous)
-		if (journal_page + 1) * JOURNAL_PAGE_SIZE < Journey.SPECIES.size():
+		if (journal_page + 1) * JOURNAL_PAGE_SIZE < entries.size():
 			shown.append(journal_next)
 	elif game.help_open:
 		shown.append(help_close)
@@ -190,9 +210,9 @@ func refresh() -> void:
 		control.visible = shown.has(control) and not game.comfort_layout()
 	refresh_settings()
 	if game.settings_open and not game.comfort_layout():
-		shown.append_array([sound_close, mute_button, music_slider, effects_slider, comfort_motion_button, contrast_button, text_button, quality_button, mode_button, assist_button, slow_button, fullscreen_button])
+		shown.append_array(optic_buttons+[voice_slider, sound_close, mute_button, music_slider, effects_slider, comfort_motion_button, contrast_button, text_button, quality_button, mode_button, assist_button, slow_button, fullscreen_button])
 	if game.comfort_layout():
-		for control in [sound_close, mute_button, music_slider, effects_slider, comfort_motion_button, contrast_button, text_button, quality_button, mode_button, assist_button, slow_button, fullscreen_button]:
+		for control in optic_buttons+[voice_slider, sound_close, mute_button, music_slider, effects_slider, comfort_motion_button, contrast_button, text_button, quality_button, mode_button, assist_button, slow_button, fullscreen_button]:
 			control.hide()
 	var key := overlay_key()
 	if key != overlay_shown:
@@ -226,12 +246,17 @@ func entrance() -> float:
 func refresh_home(habitat: bool) -> Array:
 	var shown: Array = []
 	if habitat:
+		if printing: return []
+		place(calm_button,Vector2(LEFT,682),Vector2(COLUMN,38),"quiet","Show controls" if game.home_pond.calm else "Quiet view","",13)
+		if game.home_pond.calm: return [calm_button]
+		shown.append_array([calm_button,print_button])
 		var x := RIGHT
 		var y := 612.0
 		var record: Dictionary = game.home_pond.selected_record()
 		if not record.is_empty():
 			place(rename_button, Vector2(x, 548), Vector2(COLUMN, 38), "secondary", "Give it a name" if record.get("nickname", "").is_empty() else "Change its name", "", 13)
-			shown.append(rename_button)
+			place(favorite_button,Vector2(x,502),Vector2(COLUMN,38),"quiet","Unfavorite" if game.journey_profile.favorites.has(record.token) else "Favorite","",13)
+			shown.append_array([rename_button,favorite_button])
 		if not game.resume_data.is_empty():
 			place(continue_button, Vector2(x, y), Vector2(COLUMN, 44), "primary", "View journey" if game.resume_data.snapshot.run.state == "success" else "Continue journey", "", 14)
 			shown.append(continue_button)
@@ -300,6 +325,9 @@ func refresh_encounter(overlay: bool) -> Array:
 			var width := snug(caption, "", 13)
 			place(compare_button, Vector2(EVOLVE.end.x - 20.0 - width, EVOLVE.position.y + 18.0), Vector2(width, 34), "quiet", caption, "", 13)
 			shown.append(compare_button)
+		if not rescued_here().is_empty():
+			place(rename_button,Vector2(LEFT,656),Vector2(COLUMN,38),"secondary","Name this rescue","",13)
+			shown.append(rename_button)
 		var first_choice: bool = run.mutations.is_empty() and run.offered_mutations.size() == 2
 		var top := EVOLVE.position.y + 160.0
 		for i in cards.size():
@@ -321,6 +349,8 @@ func refresh_encounter(overlay: bool) -> Array:
 		repair_button.disabled = run.integrity >= run.max_integrity or run.biomass < run.repair_cost() or run.repair_waiting() or run.repair_needs_deeper_wound()
 		place(repair_button, Vector2(middle - width - 8, row), Vector2(width, 44), "secondary", "Mother is healthy, no repair needed" if run.integrity >= run.max_integrity else "Repair needs two wounded cores" if run.repair_needs_deeper_wound() else "Repair tissue still resting" if run.repair_waiting() else "Repair +%d health for %d food" % [mini(2, run.max_integrity - run.integrity), run.repair_cost()], "", 14)
 		var repair_note := "Late-route repair becomes available when at least two cores are wounded." if run.repair_needs_deeper_wound() else "Repair becomes available after the next encounter." if run.repair_waiting() else "Restore up to 2 of the mother's %d health cores, then travel. You have %d food; repair costs %d." % [run.max_integrity, run.biomass, run.repair_cost()]
+		if not repair_button.disabled:
+			repair_note = "Restores "+run.repair_preview()+". Next up is "+run.next_encounter_name()+"."
 		tip(repair_button, "" if run.integrity >= run.max_integrity else repair_note)
 		place(travel_button, Vector2(middle + 8, row), Vector2(width, 44), "secondary", "Keep all %d food and travel" % run.biomass, "", 14)
 		tip(travel_button, "Skip this upgrade. Your saved food carries into the next encounter.")
@@ -344,6 +374,7 @@ func refresh_encounter(overlay: bool) -> Array:
 		place(center_button, Vector2(middle - 300, 762), Vector2(290, 48), "primary", "Visit your home pond", "Enter")
 		place(journal_button, Vector2(middle + 10, 762), Vector2(290, 48), "secondary", "Field journal", "J")
 		shown.append_array([center_button, journal_button])
+		if not run.route_plan.is_empty(): shown.append(replay_button)
 	return shown
 
 ## The presentation layer, when the host has one.
@@ -411,6 +442,9 @@ func _draw() -> void:
 	if game == null or help_button == null:
 		return
 	overlay_layer.queue_redraw()
+	if printing:
+		draw_postcard()
+		return
 	if game.evolution_reveal != null and game.evolution_reveal.visible:
 		return
 	var run = game.run
@@ -516,10 +550,25 @@ func draw_start_caption() -> void:
 	var point_size := 17 if game.comfort_layout() else 12
 	var width := measure(caption, point_size, UI.SEMIBOLD)
 	var actual := scaled(point_size)
-	var baseline: float = anchor.y - game.start_radius() - 10.0
-	var box := Rect2(anchor.x - width * 0.5 - 8.0, baseline - actual - 3.0, width + 16.0, actual + 9.0)
+	var size := Vector2(width + 16.0, actual + 9.0)
+	var box := Rect2(Vector2(640 - size.x * .5, 792), size)
+	var points := PackedVector2Array()
+	for id in selection.path: points.append(game.run.board.anchors[id])
+	var direction := Vector2.UP
+	if points.size() > 1:
+		direction = ((anchor - points[1]).normalized() + (anchor - points[-1]).normalized()).normalized()
+		if direction.is_zero_approx(): direction = Vector2.UP
+	for turn in [0, 1, -1, 2, -2, 3, -3, 4]:
+		var ray := direction.rotated(turn * PI / 4)
+		var offset := 38.0 + .5 * (absf(ray.x)*size.x + absf(ray.y)*size.y)
+		var candidate := Rect2(anchor + ray * offset - size * .5, size)
+		if not dish_labels.clear_water(candidate): continue
+		if points.size() >= 3 and Geometry2D.is_point_in_polygon(candidate.get_center(), points): continue
+		box = candidate
+		break
+	var baseline := box.position.y + actual + 3.0
 	canvas.draw_style_box(label_style(UI.ACCENT if not selection.closed else Color.WHITE), box)
-	label_at(caption, Vector2(anchor.x - width * 0.5, baseline), point_size, Color("c7eee4") if not selection.closed else Color.WHITE, UI.SEMIBOLD)
+	label_at(caption, Vector2(box.position.x + 8.0, baseline), point_size, Color("c7eee4") if not selection.closed else Color.WHITE, UI.SEMIBOLD)
 
 func draw_status() -> void:
 	var run = game.run
@@ -594,7 +643,7 @@ func draw_status() -> void:
 		popped(charge, Vector2(RIGHT, y), 12, MUTED, 0, feel_pop("objective"))
 		anchors["objective"] = Vector2(RIGHT + 12, y - 5)
 	else:
-		var gathered := "%d / %d food" % [feel_value("objective", harvest.nourishment), spec.food]
+		var gathered := "Practice" if run.Lesson.practice(run) else "%d / %d food" % [harvest.nourishment, spec.food]
 		popped(gathered, Vector2(RIGHT, y), 24, UI.FOOD, UI.SEMIBOLD, feel_pop("objective"))
 		anchors["objective"] = Vector2(RIGHT + 16, y - 9)
 		var objective := Guidance.objective_text(run)
@@ -615,7 +664,9 @@ func draw_status() -> void:
 			canvas.draw_rect(Rect2(RIGHT, y + 29.0, COLUMN * window / harvest.FLOW_WINDOW, 2.0), Color(UI.FOOD, 0.7))
 			y += 16.0 # the next step moves down so the chain bar keeps its own space
 	if run.state in ["active", "paused"]:
-		var guide: Dictionary = Guidance.next_action(run, game.click_mode)
+		var guide: Dictionary = selection_view.guide
+		if run.Lesson.active(run) and run.lesson_step in [0,2] and not run.Lesson.practice(run) and not run.selection.active:
+			guide.detail += " Keyboard: G to focus the next number, Enter to select."
 		var title_bottom := wrapped(guide.title, Vector2(RIGHT, y + 56.0), COLUMN, 17, UI.DANGER if guide.urgent else INK, UI.SEMIBOLD)
 		wrapped(guide.detail, Vector2(RIGHT, title_bottom + 27.0), COLUMN, 13, Color(UI.DANGER, 0.85) if guide.urgent else MUTED)
 		if not run.Lesson.active(run) and nudge_relevant():
@@ -632,14 +683,14 @@ func draw_feedback() -> void:
 	var run = game.run
 	if run.state != "active":
 		return
-	if run.selection.can_close():
-		var preview: Dictionary = run.harvest_preview()
+	if not selection_view.meal.is_empty():
+		var preview: Dictionary = selection_view.meal
 		var outcome: String = game.CaptureFeedback.summary(preview)
 		outcome += " · " + game.CaptureFeedback.health_text(preview, run.integrity)
-		if game.capture_feedback.warning_remaining > 0.0 and preview.poison > 0:
+		if selection_view.warning:
 			outcome = "POISON ENTERED · " + outcome
-		var strain: float = LoopStrain.penalty(run.selection.path, run.board.anchors)
-		var return_time: float = Mutations.recovery(run.mutations, run.selection.path.size(), run.board.tuning.recovery_seconds) + strain
+		var strain: float = selection_view.strain
+		var return_time: float = selection_view.recovery
 		var benefit := Mutations.food_bonus_text(preview)
 		var timing := "Cells return in %.1fs · long links +%.1fs" % [return_time, strain] if strain >= 0.1 else "Cells return in %.1fs" % return_time
 		# Feedback belongs below the lens: lower cells remain visible and
@@ -763,12 +814,17 @@ func draw_nudge() -> void:
 			canvas.draw_line(from+direction*18.0,to,CYAN,1.6,true)
 			canvas.draw_polyline(PackedVector2Array([to-direction.rotated(-0.5)*9.0,to,to-direction.rotated(0.5)*9.0]),CYAN,1.6,true)
 			canvas.draw_arc(to,19.0,0,TAU,40,Color(CYAN,0.35),1.0,true)
+			if body.kind=="phage":
+				var host = run.phages.nearest_host(run,to,run.Phages.CONTACT_RADIUS)
+				if host!=null:
+					for a in [0.0,PI]:
+						canvas.draw_arc(host.nucleus,21,a-1,a+1,16,UI.FOOD,3,true)
 		return
 	var hovered = nudge.pick(run,game.to_dish(game.get_global_mouse_position()))
 	if hovered!=null:
 		canvas.draw_arc(hovered.nucleus,26.0,0,TAU,48,Color(CYAN,0.75 if nudge.cooldown<=0.0 else 0.3),1.2,true)
 	var teach = nudge.teaching_target(run)
-	if teach!=null and not Guidance.next_action(run,game.click_mode).urgent:
+	if teach!=null and (run.phages.learned or run.phages.free_cluster() == null) and not selection_view.guide.urgent:
 		marker(teach,"CLICK CYST TO NUDGE" if game.click_mode else "DRAG CYST TO NUDGE",CYAN)
 
 func draw_targets() -> void:
@@ -778,11 +834,46 @@ func draw_targets() -> void:
 		draw_lesson()
 		return
 	draw_approaching_life()
+	var h = run.harvest
+	if run.stage_index in range(4,8) and not h.spec.get("current_fork",false):
+		# Anticipate Glassgarden's reversal with an arrow outside the cells.
+		# Keep the indicator quiet during selection and in reduced motion.
+		var remaining := 18.0-fmod(run.stage_elapsed,18.0)
+		var direction := 1.0 if h.tide==0 else -1.0
+		var tip: Vector2 = run.board.center+Vector2(24*direction,-373)
+		var color := Color(UI.WARM if remaining<=3.0 else CYAN,.92 if game.high_contrast else .7)
+		canvas.draw_line(tip-Vector2(48*direction,0),tip,color,1.8,true)
+		for side in [-1,1]:
+			canvas.draw_line(tip-Vector2(8*direction,6*side),tip,color,1.8,true)
+		canvas.draw_line(tip-Vector2(48*direction,5),tip-Vector2((18.0-remaining)/18.0*48*direction,5),color,1,true)
+	if not h.passage.is_empty():
+		var arc = h.Passage.Rules.escort_arc(run.board.center)
+		canvas.draw_polyline(arc,Color(CYAN,.43),2,true)
+		canvas.draw_arc(arc[-1],24,0,TAU,40,CYAN,1.7,true)
+		for i in [6,12,18]:
+			canvas.draw_line(arc[i],arc[i]-Vector2(8,7),CYAN,2,true)
+	var boss = run.boss()
+	if boss!=null:
+		for i in 3:
+			var spot: Vector2 = boss.nucleus+Vector2((i-1)*13,49)
+			canvas.draw_circle(spot,5.5,Color("122c30"))
+			canvas.draw_arc(spot,5,0,TAU,24,UI.FOOD,1,true)
+			if h.nourishment>i: canvas.draw_circle(spot,3.8,UI.FOOD,true,-1,true)
+		if boss.variant==2 and boss.reset_remaining>0:
+			var axis: Vector2 = boss.axes[posmod(boss.round_index-1,3)]
+			canvas.draw_dashed_line(boss.nucleus-axis*96,boss.nucleus+axis*96,Color(CYAN,boss.reset_remaining*.15),1.5)
 	for group in run.phages.clusters:
 		if group.host_id<0 and group.age>2.5 and (not run.phages.learned or group.nucleus.distance_to(game.get_global_mouse_position())<40):
-			marker(group,"PHAGES · DRAG TO ROD",CYAN)
+			marker(group,"PHAGES · CLICK THEN AIM" if game.click_mode else "PHAGES · DRAG TO ROD",CYAN)
 	for hunter in run.enemies:
 		if hunter.kind=="bacterium":
+			var axis: Vector2 = hunter.heading.normalized()
+			for i in hunter.stored_food:
+				var pos: Vector2 = hunter.nucleus+axis*[-14.0,14.0,-25.0][i]
+				canvas.draw_circle(pos,5.0,Color("13302a"),true,-1,true)
+				canvas.draw_circle(pos,3.5,UI.FOOD,true,-1,true)
+			if hunter.infection_age>=0.0:
+				canvas.draw_arc(hunter.nucleus,38,-PI/2,-PI/2+TAU*hunter.infection_remaining()/9.0,48,CYAN,1.6,true)
 			marker(hunter,"INFECTED · %ds" % ceili(hunter.infection_remaining()) if hunter.infection_age>=0.0 else "FOOD THIEF",Color("bacbe5") if hunter.infection_age>=0.0 else Color("dbbf95"))
 		if hunter.kind=="amoeba":
 			if hunter.captive_node>=0:
@@ -801,10 +892,11 @@ func draw_targets() -> void:
 			canvas.draw_line(run.board.center+edge*80.0, run.board.center+edge*387.0, Color(0.35,0.58,0.62,0.12), 1.0, true)
 			var visited: bool = run.harvest.visited.has(i)
 			canvas.draw_arc(run.board.center, 387, start, finish, 28, CYAN if visited else Color("3f5c63"), 3.0 if visited else 1.5, true)
-	var boss = run.boss()
 	if boss != null:
-		marker(boss, boss.status_text(), CYAN if boss.can_take_pulse() else Color("c4be9d"))
-	var guide: Dictionary = Guidance.next_action(run, game.click_mode)
+		var cue: String = boss.status_text()
+		if boss.can_take_pulse() and h.nourishment<3: cue = "GATHER %d MORE FOOD" % (3-h.nourishment)
+		marker(boss, cue, CYAN if boss.can_take_pulse() else Color("c4be9d"))
+	var guide: Dictionary = selection_view.guide
 	draw_ecology(guide.target)
 	for body in run.enemies:
 		if body.id == guide.target and body != boss:
@@ -880,6 +972,15 @@ func draw_habitats() -> void:
 		var texture: Texture2D = game.microscope.enemy_texture("food" if i == 0 else "spore", "" if i == 0 else run.harvest.Discoveries.form_for(run))
 		canvas.draw_texture_rect(texture, Rect2(card.end.x - 92, card.position.y + 18, 68, 68), false)
 		var lines: Array = ["Abundant algae: 5 food per bloom.", "More hunters compete for your food.", "Rare visitors in some encounters."] if i == 0 else ["Smaller blooms: 4 food per bloom.", "Half as many hunter arrivals.", "A %s will visit." % run.harvest.Discoveries.name_for(run)]
+		if run.harvest.spec.get("current_fork",false):
+			var chart: Dictionary = run.harvest.Passage.layout(run,i==1)
+			canvas.draw_rect(Rect2(x+6,card.position.y+78,306,88),Color("091e28"))
+			for group in ["food","cysts"]:
+				for at in chart[group]:
+					var pos: Vector2 = Vector2(x+154,card.position.y+126)+(at-run.board.center)*Vector2(.44,.17)
+					canvas.draw_circle(pos,4,UI.FOOD if group=="food" else Color("ca89dd"),true,-1,true)
+			wrapped("9 greens drift right beside cysts. More hunters." if i==0 else "3 calm pockets, fewer hunters and a rare visitor.",Vector2(x+9,card.position.y+188),300,14,INK)
+			continue
 		var y := card.position.y + 120.0
 		for j in lines.size():
 			canvas.draw_circle(Vector2(x + 11, y - 5), 2.5, tint if j != 1 else Color(tint, 0.6), true, -1, true)
@@ -973,6 +1074,10 @@ func draw_evolution() -> void:
 	var spec: Dictionary = run.harvest.spec
 	var dish: Dictionary = Journey.dish(run.stage_index)
 	dialog(EVOLVE)
+	var resident := rescued_here()
+	if not resident.is_empty():
+		canvas.draw_texture_rect(game.microscope.enemy_texture("spore",resident.form),Rect2(LEFT+47,528,78,78),false)
+		wrapped(game.journey_profile.resident_label(resident),Vector2(LEFT,626),COLUMN,13,CYAN)
 	var first: bool = run.mutations.is_empty()
 	centered("Choose how you like to capture" if first else "Improve your colony", EVOLVE.position.y + 62, 28)
 	var context := "%s complete." % spec.name
@@ -983,8 +1088,16 @@ func draw_evolution() -> void:
 	centered(context, EVOLVE.position.y + 94, 14, dish.color, UI.MEDIUM)
 	var balance := "%d food saved  ·  upgrades cost %d  ·  " % [run.biomass, run.evolution_cost()]
 	balance += "%d left afterward" % (run.biomass - run.evolution_cost()) if run.biomass >= run.evolution_cost() else "need %d more" % (run.evolution_cost() - run.biomass)
+	if run.can_exchange():
+		balance = "Replace %s at no food cost, or keep your current six." % Mutations.journey_definition(run.mutations[-1]).name
 	centered(balance, EVOLVE.position.y + 120, 14, CYAN)
-	if not run.route_plan.is_empty():
+	if run.can_exchange():
+		centered("Compare details includes the trait you would lose.",EVOLVE.position.y+141,12,MUTED)
+	elif run.last_capture.has("recovery") and game.comparisons_open:
+		centered("Last loop · %d cells · %.1fs recovery including %.1fs link strain" % [run.last_capture.nodes.size(),run.last_capture.recovery,run.last_capture.get("strain",0.0)],EVOLVE.position.y+141,12,MUTED)
+	elif run.mutations.size() in [3,4]:
+		centered("Four traits draw faster hunters from Glassgarden." if run.mutations.size()==3 else "Five traits bring hunters earlier in the next waters.",EVOLVE.position.y+141,12,MUTED)
+	elif not run.route_plan.is_empty():
 		centered("Evolution %d of %d. Each lasts until this journey ends." % [run.mutations.size() + 1, run.JourneyRoute.MAX_TRAITS], EVOLVE.position.y + 141, 12, MUTED)
 	else:
 		centered("Lasts for this journey." if first else "Upgrades combine and last for this journey.", EVOLVE.position.y + 141, 12, MUTED)
@@ -995,7 +1108,10 @@ func draw_rest() -> void:
 	dialog(REST)
 	centered("A moment to recover", REST.position.y + 66, 30)
 	centered("%s complete." % run.harvest.spec.name, REST.position.y + 94, 14, CYAN, UI.MEDIUM)
-	var texture: Texture2D = game.microscope.enemy_texture("spore")
+	var resident := rescued_here()
+	var texture: Texture2D = game.microscope.enemy_texture("spore",resident.get("form",""))
+	if not resident.is_empty():
+		centered(game.journey_profile.resident_label(resident)+" is safe.",REST.position.y+232,14,CYAN)
 	canvas.draw_texture_rect(texture, Rect2(590, REST.position.y + 118, 100, 100), false)
 	centered("Next: " + run.next_encounter_name(), REST.position.y + 262, 20)
 	centered("%d food saved  ·  mother has %d of %d health" % [run.biomass, run.integrity,run.max_integrity], REST.position.y + 292, 14, CYAN)
@@ -1036,7 +1152,8 @@ func draw_help() -> void:
 	for i in 4:
 		canvas.draw_texture_rect(icons[i], Rect2(714, 578 + i * 29, 26, 26), false)
 		label_at(captions[i], Vector2(750, 597 + i * 29), 13, INK)
-	wrapped("Nudge: click a cyst, then clear water. Free every 6 seconds." if game.click_mode else "Nudge: drag a purple cyst into clear water. Free every 6 seconds.", Vector2(718, 708), 290, 12, CYAN)
+	label_at("Click cyst, then water · 6s cooldown" if game.click_mode else "Drag cyst to water · 6s cooldown", Vector2(718, 708), 12, CYAN)
+	centered("Arrows move   ·   G finds the next lesson cell   ·   Enter selects or commits   ·   Backspace undoes   ·   N aims", HELP.end.y-118, 12, CYAN)
 	centered("Space pause   ·   Esc cancel   ·   J journal   ·   V settings   ·   C input mode   ·   M motion   ·   F11 full screen", HELP.end.y - 96, 12, UI.FAINT, UI.MEDIUM)
 
 func toggle_advanced() -> void:
@@ -1064,15 +1181,63 @@ func draw_home() -> void:
 		wrapped_centered(colony.detail if unlocked else colony.unlock, COLONIES.position.y + 330, 200, 14, MUTED if unlocked else UI.FAINT, 0, x)
 	centered("Progress saves automatically. You can leave and return.", COLONIES.end.y - 92, 12, UI.FAINT)
 
+func draw_postcard() -> void:
+	var profile = game.journey_profile
+	var record: Dictionary = game.home_pond.selected_record()
+	centered("P E T R I V E R S E",140,14,CYAN,UI.MEDIUM,151)
+	if record.is_empty():
+		centered("Home pond",196,25,INK,UI.SEMIBOLD,151)
+		centered("One resident" if profile.residents.size()==1 else "%d residents" % profile.residents.size(),232,14,MUTED,UI.REGULAR,151)
+		return
+	var portrait: Texture2D = game.microscope.enemy_texture("spore",record.form)
+	canvas.draw_texture_rect(portrait,Rect2(57,179,188,188),false)
+	var y := wrapped_centered(profile.resident_label(record),416,215,26,INK,UI.SEMIBOLD,151)
+	wrapped_centered(profile.origin_text(record),y+34,190,15,CYAN,UI.MEDIUM,151)
+	if record.has("loop"):
+		draw_loop_memory({"path":record.loop},Rect2(71,602,160,100))
+		centered("The rescue loop",746,14,MUTED,UI.REGULAR,151)
+
+func save_postcard() -> void:
+	if printing: return
+	printing = true
+	refresh()
+	if game.readable_ui!=null: game.readable_ui.sync()
+	await game.get_tree().process_frame
+	game.queue_redraw()
+	await RenderingServer.frame_post_draw
+	var frame: Image = game.get_viewport().get_texture().get_image()
+	if frame==null or frame.is_empty():
+		printing = false
+		game.save_message = "Could not save postcard"
+		refresh()
+		return
+	var path := "user://Petriverse-%d.png" % int(Time.get_unix_time_from_system()*1000)
+	var saved := frame.save_png(path)==OK
+	printing = false
+	print_button.text = "Saved · show folder" if saved else "Save failed · retry"
+	if game.comfort_layout():
+		game.save_message = "Postcard saved in "+ProjectSettings.globalize_path("user://") if saved else "Could not save postcard"
+		game.readable_ui.signature = ""
+	elif saved:
+		print_button.pressed.disconnect(save_postcard)
+		print_button.pressed.connect(show_postcard.bind(path),CONNECT_ONE_SHOT)
+	refresh()
+
+func show_postcard(path: String) -> void:
+	OS.shell_show_in_file_manager(ProjectSettings.globalize_path(path))
+	print_button.text = "Save postcard"
+	print_button.pressed.connect(save_postcard)
+
 func draw_home_pond() -> void:
+	if game.home_pond.calm or printing: return
 	var residents: Array = game.journey_profile.residents
 	label_at("Home pond", Vector2(LEFT, 52), 15, CYAN, UI.SEMIBOLD)
 	label_at(str(residents.size()), Vector2(LEFT - 2, 122), 40, INK, UI.SEMIBOLD)
-	label_at("lives brought home", Vector2(LEFT, 150), 14, CYAN)
+	label_at("life brought home" if residents.size()==1 else "lives brought home", Vector2(LEFT, 150), 14, CYAN)
 	var rare_count := residents.filter(func(r): return r.rare).size()
 	label_at("%d rare visitor%s" % [rare_count, "" if rare_count == 1 else "s"], Vector2(LEFT, 174), 13, MUTED)
 	var y := wrapped("Every resident is a life you rescued. They stay here between journeys.", Vector2(LEFT, 226), COLUMN, 13, MUTED)
-	wrapped("Welcome home · %d new lives, safe in your care." % game.home_pond.welcome_tokens.size() if not game.home_pond.welcome_tokens.is_empty() else "Select a resident to meet it and its companion.", Vector2(LEFT, y + 30), COLUMN, 15, CYAN)
+	wrapped("Welcome home · one new life, safe in your care." if game.home_pond.welcome_tokens.size()==1 else "Welcome home · %d new lives, safe in your care." % game.home_pond.welcome_tokens.size() if not game.home_pond.welcome_tokens.is_empty() else "Select a resident to meet it and its companion.", Vector2(LEFT, y + 30), COLUMN, 15, CYAN)
 	var unlocked := 0
 	var next_hint := "Pearl nursery, fern meadow and glass garden. Grown from your optional feats."
 	for id in game.run.Mastery.KEEPSAKES:
@@ -1085,6 +1250,11 @@ func draw_home_pond() -> void:
 	label_at("Pond gardens", Vector2(LEFT, 420), 13, INK, UI.SEMIBOLD)
 	right_at("%d of 3" % unlocked, Vector2(LEFT + COLUMN, 420), 13, CYAN, UI.MEDIUM)
 	wrapped(next_hint, Vector2(LEFT, 446), COLUMN, 12, MUTED)
+	var memories: Array = game.journey_profile.pond_memories.filter(func(m): return not m.get("diagram",{}).is_empty())
+	if not memories.is_empty():
+		label_at("Recent loops",Vector2(LEFT,556),13,INK,UI.MEDIUM)
+		for i in mini(3,memories.size()):
+			draw_loop_memory(memories[-1-i].diagram,Rect2(LEFT+5+57*i,580,44,44))
 	var record: Dictionary = game.home_pond.selected_record()
 	if record.is_empty():
 		y = wrapped("Nothing to hurry.", Vector2(RIGHT, 112), COLUMN, 22, INK, UI.SEMIBOLD)
@@ -1121,7 +1291,7 @@ func draw_lesson() -> void:
 	var step_width := measure(step, 12, UI.MEDIUM)
 	var width := title_width + step_width + 64.0
 	var box := Rect2(640.0 - width * 0.5, 92, width, 46)
-	if not game.comfort_layout():
+	if not game.comfort_layout() and not run.selection.active and dish_labels.clear_water(box):
 		canvas.draw_style_box(UI.toast_box(), box)
 		label_at(guide.title, Vector2(box.position.x + 24, 121), 16, INK, UI.SEMIBOLD)
 		label_at(step, Vector2(box.end.x - 24 - step_width, 121), 12, UI.FAINT, UI.MEDIUM)
@@ -1133,6 +1303,7 @@ func draw_lesson() -> void:
 		var next: Vector2 = run.board.anchors[path[(i+1)%path.size()]]
 		var direction := (next-p).normalized()
 		canvas.draw_dashed_line(p+direction*29, next-direction*29, Color(0.65, 0.86, 0.86, 0.38), 1.5, 4.0, true, true)
+		if run.selection.path.has(path[i]) and i > 0: continue
 		var badge := 25.0 if game.comfort_layout() else 11.0
 		canvas.draw_circle(p+Vector2(23, -25), badge, UI.RAISED, true, -1, true)
 		canvas.draw_circle(p+Vector2(23, -25), badge, Color(CYAN, 0.35), false, 1.0, true)
@@ -1206,10 +1377,40 @@ func loss_rect() -> Rect2:
 	var height := loss_content(false, 0.0) + 120.0
 	return Rect2(390, roundf(450.0 - height * 0.5), 500, height)
 
+# Preserve relative distances, including a hunter outside the last loop.
+func draw_loop_memory(memory: Dictionary, rect: Rect2) -> void:
+	var path := PackedVector2Array(memory.get("path",[]))
+	if path.size()<3: return
+	var bounds := Rect2(path[0],Vector2.ZERO)
+	for p in path: bounds = bounds.expand(p)
+	if memory.has("danger"): bounds = bounds.expand(memory.danger)
+	var zoom := minf(rect.size.x/maxf(1,bounds.size.x),rect.size.y/maxf(1,bounds.size.y))
+	var offset := rect.get_center()-bounds.get_center()*zoom
+	var stroke := 2.0 if rect.size.y>60 else 1.0
+	for i in path.size():
+		path[i] = path[i]*zoom + offset
+		canvas.draw_circle(path[i],stroke*1.65,CYAN,true,-1,true)
+	path.append(path[0])
+	canvas.draw_polyline(path,CYAN,stroke,true)
+	var colors := {"cyst":UI.DANGER,"food":UI.FOOD,"spore":INK}
+	for i in mini(memory.get("points",[]).size(),memory.get("kinds",[]).size()):
+		var at: Vector2 = offset+memory.points[i]*zoom
+		canvas.draw_circle(at,stroke*1.8,colors.get(memory.kinds[i],UI.WARM),true,-1,true)
+	if memory.has("danger"):
+		var at: Vector2 = offset+memory.danger*zoom
+		for d in [Vector2(5,5),Vector2(-5,5)]:
+			canvas.draw_line(at-d,at+d,UI.DANGER,2,true)
+
 func loss_content(paint: bool, top: float) -> float:
 	var run = game.run
 	var width := 420.0
 	var y := top + 70.0
+	var memory: Dictionary = run.harvest.last_loop
+	if not memory.is_empty():
+		if paint:
+			draw_loop_memory(memory,Rect2(514,top+34,252,88))
+			centered("Last loop  ·  × Hunter contact" if memory.has("danger") else "Last loop",top+150,13,CYAN)
+		y += 126
 	var lines := [[run.harvest.loss_title, 28, INK, UI.SEMIBOLD, 0.0], [run.harvest.loss_reason, 15, MUTED, 0, 34.0], ["Retry encounter %d. Every earlier evolution and dish is kept." % (run.encounter_index() + 1), 14, CYAN, 0, 40.0], ["Retries begin with at least three health.", 13, MUTED, 0, 24.0]]
 	for line in lines:
 		y += line[4]
@@ -1223,7 +1424,11 @@ func loss_content(paint: bool, top: float) -> float:
 func draw_epilogue() -> void:
 	var run = game.run
 	centered("A whole world, alive.", 152, 36)
-	centered("Stillwater, Glassgarden and the Blue Deep. The lives you brought home.", 186, 15, INK)
+	var oldest: Dictionary = game.home_pond.first_resident()
+	var greeting: String = "Stillwater, Glassgarden and the Blue Deep. The lives you brought home."
+	if not oldest.is_empty():
+		greeting = "%s, your first rescue from encounter %d, is home." % [game.journey_profile.resident_label(oldest), oldest.get("encounter",1)]
+	centered(greeting,186,15,INK)
 	var stats := "Score %d   ·   Lives rescued %d   ·   Evolutions %d" % [run.score, run.total_rescued, run.mutations.size()]
 	var profile = game.journey_profile
 	if profile.previous_best >= 0 and run.score > profile.previous_best:
@@ -1235,10 +1440,18 @@ func draw_epilogue() -> void:
 		if species.id not in game.journey_profile.discovered and species.id not in run.seen_species:
 			undiscovered += 1
 	var note := "%d species still undiscovered. Another current is waiting." % undiscovered if undiscovered > 0 else "Every known species discovered. A different colony is waiting."
+	if not run.route_plan.is_empty():
+		note = replay_note()
 	var width := maxf(measure(stats, 15, UI.MEDIUM), measure(note, 13)) + 64.0
 	canvas.draw_style_box(UI.toast_box(), Rect2(640.0 - width * 0.5, 666, width, 76))
 	centered(stats, 698, 15, CYAN, UI.MEDIUM)
 	centered(note, 724, 13, MUTED)
+
+func replay_note() -> String:
+	var run = game.run
+	var revision := int(run.route_plan[0].get("revision",1))
+	var key := "%d-%d-%s" % [run.run_seed,revision,run.colony_id]
+	return "Seed %d · %s · rules %d · personal best %d" % [run.run_seed,run.colony_id.capitalize(),revision,game.journey_profile.recipe_scores.get(key,run.score)]
 
 func draw_ending_status() -> void:
 	var run = game.run
@@ -1253,16 +1466,49 @@ func draw_ending_status() -> void:
 	wrapped("Every rescued organism stays in your home pond. These are some of the lives you brought home.", Vector2(RIGHT, 150), COLUMN, 13, MUTED)
 	wrapped("Next time, follow a different habitat, discover another species, or raise a new kind of colony.", Vector2(RIGHT, 290), COLUMN, 13, INK)
 
+func change_filter() -> void:
+	journal_filter = (journal_filter+1)%FILTERS.size()
+	journal_page = 0
+	refresh()
+
+func journal_entries() -> Array:
+	var profile = game.journey_profile
+	var known: Array = profile.discovered.duplicate()
+	for id in game.run.seen_species:
+		if not known.has(id): known.append(id)
+	var entries: Array = Journey.SPECIES.duplicate()
+	if journal_filter==0:
+		entries.sort_custom(func(a,b): return known.find(a.id)>known.find(b.id))
+		return entries
+	if journal_filter in [3,4,5]:
+		var water: Array = profile.water_sightings.get(str(journal_filter-3),[])
+		return entries.filter(func(entry): return water.has(entry.id))
+	return entries.filter(func(entry): return known.has(entry.id) and (journal_filter!=1 or not profile.watched_species.has(entry.id)))
+
+func journal_detail(entry: Dictionary) -> String:
+	if journal_filter==6:
+		return {
+			"bacterium":"Aim a silver cluster at the copper rod. Keep the burst clear of your next loop, then collect the released food.",
+			"regent":"Save three food. Break both wardens within 18 seconds and hit the open shell within 14. Watch the flanks after the first fracture.",
+			"bellwether":"Leave a cell ready beside the gold center. Wait for the inhale to end, then spend three charge before the crown closes.",
+			"conjoined":"Save a wide route for both hearts. If they spread too far apart, clear the hatchlings while you wait for them to meet.",
+			"drifter":"Follow the amber hunter to its meal. Catch it during the six-second feeding window to save its prey.",
+			"spore":"Loop a pearl with its nearest hunter to unlock the nursery. During passage, let at least one pearl arrive on its own."
+		}.get(entry.id,entry.detail)
+	return entry.detail
+
 func draw_journal() -> void:
+	var entries := journal_entries()
 	scrim()
 	dialog(JOURNAL)
 	centered("Field journal", JOURNAL.position.y + 62, 28)
-	centered("Discoveries carry over to every colony.", JOURNAL.position.y + 90, 13, MUTED)
+	centered("Choose a filter to explore your discoveries.", JOURNAL.position.y + 90, 13, MUTED)
+	if entries.is_empty(): centered("No entries in this view yet.",450,19,MUTED)
 	for slot in JOURNAL_PAGE_SIZE:
 		var i := journal_page*JOURNAL_PAGE_SIZE+slot
-		if i>=Journey.SPECIES.size():
+		if i>=entries.size():
 			break
-		var entry: Dictionary = Journey.SPECIES[i]
+		var entry: Dictionary = entries[i]
 		var known: bool = game.journey_profile.discovered.has(entry.id) or game.run.seen_species.has(entry.id)
 		var cell := Rect2(JOURNAL.position.x + 40 + (slot % 2) * 388, JOURNAL.position.y + 124 + (slot / 2) * 248, 368, 232)
 		canvas.draw_style_box(UI.card_box(), cell)
@@ -1272,13 +1518,19 @@ func draw_journal() -> void:
 		else:
 			canvas.draw_texture_rect(game.microscope.enemy_texture(entry.id),Rect2(origin+Vector2(0,15),Vector2(57,23)) if entry.id=="bacterium" else Rect2(origin,Vector2(57,57)),false,Color(1,1,1,0.95 if known else 0.15))
 		label_at(entry.name if known else "Undiscovered", origin + Vector2(76, 34), 17, INK if known else MUTED, UI.SEMIBOLD)
-		wrapped(entry.detail if known else Journey.search_hint(entry), origin + Vector2(0, 92), cell.size.x - 48, 13, MUTED if known else UI.FAINT)
-	centered("Page %d of %d" % [journal_page + 1, ceili(Journey.SPECIES.size() / float(JOURNAL_PAGE_SIZE))], JOURNAL.end.y - 44, 13, MUTED)
+		var detail: String = journal_detail(entry)
+		if known:
+			var profile = game.journey_profile
+			var seen := "Watched" if profile.watched_species.has(entry.id) else "Skipped" if profile.skipped_species.has(entry.id) else "New"
+			label_at(seen,origin+Vector2(183,61),12,CYAN)
+		wrapped(detail if known else Journey.search_hint(entry), origin + Vector2(0, 92), cell.size.x - 48, 13, MUTED if known else UI.FAINT)
+	centered("Page %d of %d" % [journal_page + 1, maxi(1,ceili(entries.size() / float(JOURNAL_PAGE_SIZE)))], JOURNAL.end.y - 44, 13, MUTED)
 
 func watch_creature_film(slot: int) -> void:
+	var entries := journal_entries()
 	var i := journal_page*JOURNAL_PAGE_SIZE+slot
-	if i<Journey.SPECIES.size() and game.creature_cinema!=null:
-		game.creature_cinema.present(Journey.SPECIES[i].id,true)
+	if i<entries.size() and game.creature_cinema!=null:
+		game.creature_cinema.present(entries[i].id,true)
 
 func watch_new_film() -> void:
 	if game.creature_cinema != null:
@@ -1289,7 +1541,8 @@ func save_new_films_for_later() -> void:
 		game.creature_cinema.save_new_films_for_later()
 
 func turn_journal(direction: int) -> void:
-	journal_page = clampi(journal_page+direction,0,ceili(Journey.SPECIES.size()/float(JOURNAL_PAGE_SIZE))-1)
+	var entries := journal_entries()
+	journal_page = clampi(journal_page+direction,0,maxi(0,ceili(entries.size()/float(JOURNAL_PAGE_SIZE))-1))
 	refresh()
 
 func draw_rename() -> void:
@@ -1334,9 +1587,13 @@ func draw_ecology(highlighted: int = -1) -> void:
 			"bell_bud":
 				marker(body,body.status_text(),CYAN if body.can_take_pulse() else Color("c4be9d"))
 			"spore":
+				if body.story=="escort":
+					continue
 				if body.cradle:
 					var caption: String = ("LAST SHIELD · %ds" % ceili(body.shield_remaining) if body.shield_remaining>0 else "BREAK BOTH SHIELDS") if not body.gate_ids.is_empty() else "OPEN · RESCUE THE PEARL"
 					if body.hatch_remaining()>=0.0:
+						for direction in [-1,1]:
+							canvas.draw_arc(p+Vector2(direction*15,-12),4+8*(1-body.hatch_remaining()/12),0,TAU,28,CYAN,1.5,true)
 						caption = "RESCUE NOW / HATCH 2 IN %ds" % ceili(body.hatch_remaining())
 					var eaten: float = run.harvest.ecology.eating_progress(run,body.id)
 					if eaten>0.0:
@@ -1380,16 +1637,24 @@ func name_key(event: InputEvent) -> void:
 		name_input.accept_event()
 		cancel_rename()
 
+func rescued_here() -> Dictionary:
+	var run = game.run
+	if run.rescued_specimens.is_empty(): return {}
+	var saved: Dictionary = run.rescued_specimens[-1]
+	if saved.get("encounter",0)!=run.encounter_index()+1: return {}
+	return game.journey_profile.resident_for(saved.token)
+
 func begin_rename() -> void:
-	var record: Dictionary = game.home_pond.selected_record()
+	var record: Dictionary = rescued_here() if game.run.state=="evolve" else game.home_pond.selected_record()
 	if record.is_empty():
 		return
 	rename_token = record.token
 	name_error = ""
 	name_input.text = record.get("nickname","")
 	refresh()
-	name_input.grab_focus()
-	name_input.select_all()
+	if not game.comfort_layout():
+		name_input.grab_focus()
+		name_input.select_all()
 
 func cancel_rename() -> void:
 	rename_token = ""

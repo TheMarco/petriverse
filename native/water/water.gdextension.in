@@ -1,0 +1,8 @@
+[configuration]
+entry_symbol = "petriverse_water_init"
+compatibility_minimum = "4.7"
+reloadable = false
+include_tags = PackedStringArray("@WATER_PLATFORM@")
+
+[libraries]
+@WATER_PLATFORM@ = "res://native/@CMAKE_SHARED_LIBRARY_PREFIX@petriverse_water@CMAKE_SHARED_LIBRARY_SUFFIX@"

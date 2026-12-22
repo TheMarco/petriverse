@@ -233,7 +233,7 @@ func observe_boss() -> void:
 	if open and not boss_open:
 		var conjoined: bool = boss.get("variant") is int and boss.get("variant") == 2
 		rings.append({"at": boss.nucleus, "age": 0.0, "life": 0.9, "from": 40.0, "to": 120.0, "color": PEARL, "width": 2.6})
-		numbers.append({"at": boss.nucleus + Vector2(0, -40), "text": "Together" if conjoined else "Open", "detail": "ONE LOOP, BOTH HEARTS" if conjoined else "CAPTURE THE CENTER", "age": 0.0, "life": 1.8, "color": PEARL, "size": 26})
+		numbers.append({"at": boss.nucleus + Vector2(0, -40), "text": "Together" if conjoined else "Open", "detail": "GATHER %d MORE FOOD" % (3 - run.harvest.nourishment) if run.harvest.nourishment < 3 else "ONE LOOP, BOTH HEARTS" if conjoined else "CAPTURE THE CENTER", "age": 0.0, "life": 1.8, "color": PEARL, "size": 26})
 		if game.soundscape != null:
 			game.soundscape.play_effect("swell", 0.4)
 	boss_open = open
@@ -379,7 +379,7 @@ func land(mote: Dictionary) -> void:
 	if counters.has(mote.control):
 		counters[mote.control].pop = 1.0
 	burst(mote.to, 3 if detail() > 0 else 1, mote.color, 26.0, 0.35, true)
-	if game.soundscape != null and mote.note >= 0:
+	if game.soundscape != null and mote.note >= 0 and mote.note<4:
 		# A fourth above the drawing notes; the top note stays below the 3.4x pitch limit.
 		game.soundscape.play_effect("mote", 0.16, pow(2.0, (NOTES[mini(mote.note, 7)] + 5) / 12.0))
 
@@ -593,7 +593,7 @@ func draw_glow() -> void:
 	var lens_radius: float = 404.0 * dish_scale()
 	if run.state != "home":
 		# Critical health: a slow warm pulse inside the lens edge.
-		var pulse := critical * 0.09 + beat() * 0.16
+		var pulse := critical * 0.09 + (beat() * 0.16 if game.visual_options.pulses else 0.0)
 		var flash := hurt * hurt * 0.38
 		if pulse + flash > 0.004:
 			glow.draw_texture_rect(rim, Rect2(lens_center - Vector2.ONE * lens_radius, Vector2.ONE * lens_radius * 2.0), false, Color(DANGER, pulse + flash))
@@ -675,7 +675,7 @@ func draw_membrane_light() -> void:
 		var length := a.distance_to(b)
 		if length < 4.0:
 			continue
-		var pulses := maxi(1, int(length / 90.0))
+		var pulses := maxi(1, int(length / 90.0)) if game.visual_options.pulses else 0
 		for k in pulses:
 			var phase := fmod(clock * (1.6 if selection.closed else 1.1) + float(k) / pulses + i * 0.37, 1.0)
 			var p := screen(a.lerp(b, phase))

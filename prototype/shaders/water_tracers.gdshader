@@ -1,11 +1,14 @@
 shader_type canvas_item;
 render_mode unshaded;
 uniform float clock = 0.0;
+uniform vec3 group_age = vec3(0.0);
 varying vec4 grain;
 varying vec2 drift;
 void vertex() {
 	grain = INSTANCE_CUSTOM;
 	drift = COLOR.rg;
+	// Each instance's local X axis points along its velocity.
+	VERTEX.x += drift.x * 60.0 * group_age[INSTANCE_ID % 3];
 }
 void fragment() {
 	vec2 p = (UV-vec2(0.5))*7.0;

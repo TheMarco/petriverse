@@ -18,12 +18,32 @@ var revision := 0
 var velocity := PackedVector2Array()
 var transport := PackedVector2Array()
 var wet := PackedByteArray()
+var wet_cells := PackedInt32Array()
+var neighbor_count := PackedByteArray()
+var boundary_normal := PackedVector2Array()
+var boundary_strength := PackedFloat64Array()
 var points := PackedVector2Array()
 var pressure := PackedFloat32Array()
 var divergence := PackedFloat32Array()
 var sources := PackedVector4Array()
 var texture: ImageTexture
 var texture_revision := -1
+# The optional GDExtension owns scratch space only. Save files, strokes and
+# all readers use these same packed fields regardless of the active solver.
+var native_enabled := not OS.get_cmdline_user_args().has("--script-water")
+var native_solver: RefCounted
+
+static func native_available() -> bool:
+	if ClassDB.class_exists(&"PetriverseWater"):
+		return true
+	# A source checkout that already had an import cache can be launched
+	# directly before the editor discovers the newly added Mac library.
+	if not OS.has_feature("macos") or Engine.is_editor_hint():
+		return false
+	const DESCRIPTOR := "res://native/petriverse_water.gdextension"
+	if FileAccess.file_exists(DESCRIPTOR) and FileAccess.file_exists("res://native/libpetriverse_water.dylib"):
+		GDExtensionManager.load_extension(DESCRIPTOR)
+	return ClassDB.class_exists(&"PetriverseWater")
 
 func reset(at: Vector2, extent: float, seed_value: int) -> void:
 	center = at
@@ -36,6 +56,10 @@ func reset(at: Vector2, extent: float, seed_value: int) -> void:
 	velocity.resize(COUNT)
 	transport.resize(COUNT)
 	wet.resize(COUNT)
+	wet_cells.clear()
+	neighbor_count.resize(COUNT)
+	boundary_normal.resize(COUNT)
+	boundary_strength.resize(COUNT)
 	points.resize(COUNT)
 	pressure.resize(COUNT)
 	divergence.resize(COUNT)
@@ -49,7 +73,22 @@ func reset(at: Vector2, extent: float, seed_value: int) -> void:
 			var distance := points[i].distance_to(center)
 			wet[i] = int(x>0 and y>0 and x<SIZE-1 and y<SIZE-1 and distance<radius-8.0 and distance>55.0)
 			if wet[i]:
+				wet_cells.append(i)
+				# Slip along the wall and around Mother. Neither boundary moves.
+				boundary_normal[i] = (points[i]-center).normalized()
+				var edge := smoothstep(radius-65.0,radius-12.0,distance)
+				var mother := 1.0-smoothstep(55.0,90.0,distance)
+				boundary_strength[i] = maxf(edge,mother)
 				velocity[i] = ambient(points[i])
+	# The glass and Mother stay fixed for the lifetime of this field.
+	for i: int in wet_cells:
+		neighbor_count[i] = maxi(1,wet[i-1]+wet[i+1]+wet[i-SIZE]+wet[i+SIZE])
+	native_solver = null
+	if native_enabled and native_available():
+		native_solver = ClassDB.instantiate(&"PetriverseWater")
+		if not native_solver.configure(center,spacing,points,wet,boundary_normal,boundary_strength):
+			push_warning("Native water rejected the grid. Using GDScript for this dish.")
+			native_solver = null
 	project()
 	revision += 1
 
@@ -86,11 +125,12 @@ func stroke(from: Vector2, to: Vector2, strength: float = 0.35) -> void:
 	var low := ((from.min(to)-Vector2.ONE*65.0-origin)/spacing).floor().clamp(Vector2.ONE,Vector2.ONE*(SIZE-2))
 	var high := ((from.max(to)+Vector2.ONE*65.0-origin)/spacing).ceil().clamp(Vector2.ONE,Vector2.ONE*(SIZE-2))
 	var impulse := segment.limit_length(70.0)*strength
+	var length_squared := segment.length_squared()
 	for y in range(int(low.y),int(high.y)+1):
 		for x in range(int(low.x),int(high.x)+1):
 			var i := x+y*SIZE
 			if not wet[i]: continue
-			var fraction := clampf((points[i]-from).dot(segment)/segment.length_squared(),0.0,1.0)
+			var fraction := clampf((points[i]-from).dot(segment)/length_squared,0.0,1.0)
 			var distance := points[i].distance_squared_to(from+segment*fraction)
 			velocity[i] = (velocity[i]+impulse*exp(-distance/1500.0)).limit_length(MAX_SPEED)
 	revision += 1
@@ -104,24 +144,40 @@ func step(delta: float) -> void:
 
 func advance() -> void:
 	clock += STEP
+	if native_solver!=null:
+		var fields: Array = native_solver.advance(velocity,transport,sources,phase,clock)
+		if fields.size()==2:
+			velocity = fields[0]
+			transport = fields[1]
+			revision += 1
+			return
+		push_warning("Native water returned no fields. Continuing in GDScript.")
+		native_solver = null
 	var next := velocity.duplicate()
-	for i in COUNT:
-		if not wet[i]: continue
+	for i: int in wet_cells:
 		var at := points[i]
 		var carried := interpolate(velocity,at-velocity[i]*STEP)
 		var viscous := (velocity[i-1]+velocity[i+1]+velocity[i-SIZE]+velocity[i+SIZE])*0.25
 		var v := carried.lerp(viscous,0.035).lerp(ambient(at),STEP*0.28)
-		for source in sources:
+		for source: Vector4 in sources:
 			var offset := at-Vector2(source.x,source.y)
-			var envelope := exp(-offset.length_squared()/6200.0)*smoothstep(12.0,40.0,offset.length())
+			var distance_sq := offset.length_squared()
+			# Beyond 420 px even the strongest wake contributes under 1e-12
+			# px/s per step. Skip the expensive radial math on the far shore.
+			if distance_sq>420.0*420.0: continue
+			var envelope := exp(-distance_sq/6200.0)
+			if distance_sq<40.0*40.0:
+				envelope *= smoothstep(12.0,40.0,offset.length())
 			var radial := offset.normalized()
-			v += (radial*source.z+radial.orthogonal()*source.w)*envelope*STEP
+			var force := radial.orthogonal()*source.w
+			# The paired eddies behind swimmers have no radial component.
+			if source.z!=0.0: force += radial*source.z
+			v += force*envelope*STEP
 		next[i] = v
 	velocity = next
 	project()
 	var carried_offsets := transport.duplicate()
-	for i in COUNT:
-		if not wet[i]: continue
+	for i: int in wet_cells:
 		# Transport a material coordinate through the same field. Slow relaxation
 		# bounds optical stretching while preserving several seconds of wake.
 		carried_offsets[i] = ((interpolate(transport,points[i]-velocity[i]*STEP)+velocity[i]*STEP)*exp(-STEP*0.045)).limit_length(OFFSET_RANGE-1.0)
@@ -130,33 +186,23 @@ func advance() -> void:
 
 func project() -> void:
 	pressure.fill(0.0)
-	for i in COUNT:
-		if wet[i]:
-			divergence[i] = -0.5*spacing*(velocity[i+1].x-velocity[i-1].x+velocity[i+SIZE].y-velocity[i-SIZE].y)
+	for i: int in wet_cells:
+		divergence[i] = -0.5*spacing*(velocity[i+1].x-velocity[i-1].x+velocity[i+SIZE].y-velocity[i-SIZE].y)
+	# Dry cells remain zero in pressure throughout the solve. Adding them is
+	# free of branches and preserves the order of the four neighbor samples.
 	for _pass in 9:
-		for i in COUNT:
-			if not wet[i]: continue
-			var sum := 0.0
-			var count := 0
-			for neighbor in [i-1,i+1,i-SIZE,i+SIZE]:
-				if wet[neighbor]:
-					sum += pressure[neighbor]
-					count += 1
-			pressure[i] = (divergence[i]+sum)/maxi(1,count)
-	for i in COUNT:
-		if not wet[i]: continue
+		for i: int in wet_cells:
+			var sum := pressure[i-1]+pressure[i+1]+pressure[i-SIZE]+pressure[i+SIZE]
+			pressure[i] = (divergence[i]+sum)/neighbor_count[i]
+	for i: int in wet_cells:
 		var left := pressure[i-1] if wet[i-1] else pressure[i]
 		var right := pressure[i+1] if wet[i+1] else pressure[i]
 		var up := pressure[i-SIZE] if wet[i-SIZE] else pressure[i]
 		var down := pressure[i+SIZE] if wet[i+SIZE] else pressure[i]
 		var v := velocity[i]-Vector2(right-left,down-up)*(0.5/spacing)
-		var radial := points[i]-center
-		var distance := radial.length()
-		# Slip along the glass wall and around Mother, with no flow through either.
-		var normal := radial.normalized()
-		var edge := smoothstep(radius-65.0,radius-12.0,distance)
-		var mother := 1.0-smoothstep(55.0,90.0,distance)
-		v -= normal*v.dot(normal)*maxf(edge,mother)
+		if boundary_strength[i]>0.0:
+			var normal := boundary_normal[i]
+			v -= normal*v.dot(normal)*boundary_strength[i]
 		velocity[i] = v.limit_length(MAX_SPEED)
 
 func flow_texture() -> ImageTexture:

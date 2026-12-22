@@ -37,6 +37,9 @@ func pair(run: RefCounted, body: RefCounted) -> void:
 		if candidate.distance_to(run.board.center)>run.board.dish_radius-40.0: continue
 		var distance := INF
 		for cell in run.board.anchors: distance = minf(distance,candidate.distance_to(cell))
+		if run.harvest.spec.get("phage_lesson",false):
+			for other in run.enemies:
+				if other!=body: distance = minf(distance,candidate.distance_to(other.nucleus))
 		if distance>clearance:
 			clearance = distance
 			at = candidate

@@ -7,6 +7,10 @@ const Geo = preload("res://scripts/loop_geometry.gd")
 const Discoveries = preload("res://scripts/journey_discoveries.gd")
 const Mastery = preload("res://scripts/journey_mastery.gd")
 const HabitatEvents = preload("res://scripts/habitat_events.gd")
+const Passage = preload("res://scripts/journey_passage.gd")
+var passage: Dictionary = {}
+var fracture_supplied := false
+var last_loop: Dictionary = {}
 var event_state: Dictionary = {}
 var spec: Dictionary = {}
 var rescued := 0
@@ -47,7 +51,9 @@ func begin(run: RefCounted) -> void:
 	for area in starting_areas:
 		spawn_bloom(run,(rotation+area)%8)
 	next_bloom = Ecology.Rhythm.CYCLE if run.stage_index>0 else 18.0
-	if spec.mode == "rescue":
+	if spec.mode=="rescue" and spec.get("escort",false) and run.encounter_total()==15:
+		Passage.launch(run)
+	elif spec.mode == "rescue":
 		spawn_spore(run)
 	if spec.mode == "boss":
 		run.next_enemy_id += 1
@@ -90,7 +96,10 @@ func spawn_spore(run: RefCounted, area: int = -1) -> void:
 	var b: Vector2 = run.board.anchors[16 + sector]
 	var c: Vector2 = run.board.anchors[16 + (sector + 1) % 8]
 	run.next_enemy_id += 1
-	var spore := Organism.new(run.next_enemy_id, "spore", (a + b + c) / 3.0, Vector2(5, 4), float(spores_spawned))
+	var site: Vector2 = (a+b+c)/3.0
+	if spec.get("revision",0)>=2 and not spec.get("escort",false):
+		site = Passage.pearl_site(run,site)
+	var spore := Organism.new(run.next_enemy_id, "spore", site, Vector2(5, 4), float(spores_spawned))
 	run.enemies.append(spore)
 	run.discover("spore")
 	preload("res://scripts/creature_forms.gd").assign(run, spore)
@@ -115,9 +124,10 @@ func step(run: RefCounted) -> void:
 	# The director supplies the overlapping threat/rescue opportunities.
 	while now >= next_bloom and next_bloom < float(spec.duration)-18.0:
 		spawn_bloom(run,(rotation+blooms*3+1)%8)
-		if spec.mode=="rescue" and rescued<int(spec.target) and run.enemies.filter(func(e): return e.kind=="spore").size()<2:
+		if spec.mode=="rescue" and passage.is_empty() and rescued<int(spec.target) and run.enemies.filter(func(e): return e.kind=="spore").size()<2:
 			spawn_spore(run)
 		next_bloom += Ecology.Rhythm.CYCLE if run.stage_index>0 else 26.0
+	if not passage.is_empty(): Passage.advance(run)
 	ecology.step(run,delta)
 	if final_surge_started and final_surge_captured < final_surge_needed:
 		final_surge_ids = final_surge_ids.filter(func(id): return run.enemies.any(func(body): return body.id==id))
@@ -136,16 +146,23 @@ func step(run: RefCounted) -> void:
 			current = Vector2.from_angle(now * 0.025) * 0.65
 		for body in run.enemies:
 			if body.kind in ["food", "cyst", "spore"]:
-				body.origin += current * delta
+				if body.story=="escort": continue
+				if body.story=="channel" or body.story=="shelter":
+					Passage.flow(run,body,delta)
+				else:
+					body.origin += current * delta
 
 func outcome(ids: Array, run: RefCounted, loop_size: int = -1) -> Dictionary:
 	if loop_size < 0:
 		loop_size = run.selection.path.size()
-	var result := {"food": 0, "poison": 0, "threats": 0, "rescued": 0, "purified": 0, "raw_food": 0, "filtered": 0, "boss_layers": 0, "wardens": 0, "salvage": 0, "food_bonuses": {}, "cells_rescued": 0}
+	var result := {"armor_hits": 0, "food": 0, "poison": 0, "threats": 0, "rescued": 0, "purified": 0, "raw_food": 0, "filtered": 0, "boss_layers": 0, "wardens": 0, "salvage": 0, "food_bonuses": {}, "cells_rescued": 0}
 	var cysts := 0
+	var caught_nuclei := 0
 	for body in run.enemies:
 		if not ids.has(body.id):
 			continue
+		if (body.is_boss() and body.can_take_pulse() and nourishment>=3 and body.health==1) or (not body.is_boss() and body.health<=MutationRules.damage(run.mutations,loop_size)):
+			caught_nuclei += body.nuclei().size()
 		if body.kind == "food":
 			result.raw_food += 1
 		elif body.kind == "cyst":
@@ -163,6 +180,9 @@ func outcome(ids: Array, run: RefCounted, loop_size: int = -1) -> Dictionary:
 			if body.kind in ["grazer","bacterium"]:
 				result.salvage += body.stored_food
 			result.salvage += body.carried_food
+		elif body.kind == "shellback":
+			result.armor_hits += 1
+	result.frenzy = run.mutations.has("frenzy") and caught_nuclei>=3
 	result.food = result.raw_food + result.salvage
 	result.poison = cysts
 	if spec.mode == "purify" and result.raw_food == 0 and result.rescued == 0 and result.threats == 0 and ids.size() == cysts:
@@ -192,6 +212,9 @@ func outcome(ids: Array, run: RefCounted, loop_size: int = -1) -> Dictionary:
 	# preview must never claim a bonus that the committed meal cannot earn.
 	for amount in result.food_bonuses.values():
 		result.food += amount
+	if run.Lesson.active(run):
+		result.food = mini(result.raw_food, maxi(0, run.Lesson.limit(run) - nourishment))
+		result.practice = run.Lesson.practice(run)
 	return result
 
 func hunter_quota() -> int:
@@ -256,8 +279,10 @@ func commit(path: Array, polygon: PackedVector2Array, ids: Array, recovery: floa
 			run.mother_damage.record(body.id, origin, run.board.center, "cyst", PackedVector2Array([origin]))
 			poison_left -= 1
 		if body.kind == "spore":
+			if body.story=="escort":
+				passage.rescued += 1
 			var rare: bool = body.visitor or preload("res://scripts/creature_forms.gd").definition(body.form).get("expedition",false)
-			run.rescued_specimens.append({"token":"%d:%d:%d" % [run.run_seed,run.stage_index,body.id], "form":body.form, "stage":run.stage_index, "encounter":run.encounter_index()+1, "rare":rare, "story":body.story})
+			run.rescued_specimens.append({"token":"%d:%d:%d" % [run.run_seed,run.stage_index,body.id], "form":body.form, "stage":run.stage_index, "encounter":run.encounter_index()+1, "rare":rare, "story":body.story, "loop":polygon.duplicate()})
 		if body.kind=="amoeba": run.amoebas.rescue(run,body)
 		absorbed.append(body.id)
 		for p in body.nuclei():
@@ -287,6 +312,7 @@ func commit(path: Array, polygon: PackedVector2Array, ids: Array, recovery: floa
 	purified += result.purified
 	defended += result.threats
 	run.total_rescued += result.rescued
+	last_loop = {"path":polygon.duplicate(), "points":positions.duplicate(), "kinds":kinds.duplicate()}
 	result["mastery"] = Mastery.capture(run,absorbed,result.poison)
 	run.enemies = run.enemies.filter(func(body): return not absorbed.has(body.id))
 	var capture_center := Vector2.ZERO
@@ -295,7 +321,7 @@ func commit(path: Array, polygon: PackedVector2Array, ids: Array, recovery: floa
 	if not absorbed.is_empty() and run.stage_index>=2:
 		ecology.disturb_survivors(run,capture_center)
 		ecology.resolve_gates(run)
-	run.kills += result.raw_food + result.threats
+	run.kills += (result.food if run.Lesson.active(run) else result.raw_food) + result.threats
 	run.best_capture = maxi(run.best_capture, result.raw_food)
 	run.loops_drawn += 1
 	var capture_grade := ""
@@ -312,7 +338,14 @@ func commit(path: Array, polygon: PackedVector2Array, ids: Array, recovery: floa
 	var earned_points: int = result.food * 25 + result.threats * 100 + result.rescued * 150 + result.purified * 30 + boss_layers * 300 + capture_bonus
 	var flow_bonus := 0
 	var meaningful: bool = result.food > 0 or result.threats > 0 or result.rescued > 0 or result.purified > 0 or boss_layers > 0
-	if meaningful and result.poison == 0:
+	if run.Lesson.active(run):
+		# Time is frozen here. Score the nine real items once, independent
+		# of how they were divided, with no sweep or timed chain bonus.
+		capture_grade = ""
+		capture_bonus = 0
+		earned_points = result.food * 25
+		flow = 0
+	elif meaningful and result.poison == 0:
 		flow = flow + 1 if run.stage_elapsed - last_flow_time <= FLOW_WINDOW else 1
 		last_flow_time = run.stage_elapsed
 		best_flow = maxi(best_flow, flow)
@@ -327,7 +360,7 @@ func commit(path: Array, polygon: PackedVector2Array, ids: Array, recovery: floa
 			clean_food -= 12
 			run.heal(1)
 	var restored := -1
-	if run.mutations.has("frenzy") and positions.size() >= 3:
+	if result.frenzy:
 		restored = path[0]
 		run.cells[restored].remaining = 0.0
 	if run.mutations.has("lure"):
@@ -351,6 +384,7 @@ func commit(path: Array, polygon: PackedVector2Array, ids: Array, recovery: floa
 	return result
 
 func objective_count() -> int:
+	if not passage.is_empty(): return passage.arrived+passage.rescued
 	match spec.mode:
 		"feed":
 			if hunter_quota()>0: return hunters_captured
@@ -362,6 +396,7 @@ func objective_count() -> int:
 	return nourishment
 
 func objective_label() -> String:
+	if not passage.is_empty(): return "young safe"
 	if hunter_quota()>0:
 		return "hunters captured"
 	return {"rescue": "spores rescued", "purify": "cysts neutralized", "defend": "hunters captured", "sectors": "feeding sectors", "boss": "layers dissolved", "feed": "food gathered"}[spec.mode]
@@ -374,11 +409,11 @@ func check_completion(run: RefCounted) -> void:
 		return
 	if run.integrity <= 0:
 		loss_title = "The mother was poisoned."
-		loss_reason = "A mixed meal contained more cysts than the colony could survive."
+		loss_reason = "A mixed meal used the last health core. Leave purple spikes outside or nudge them clear first."
 		run.state = run.LOSS
 	elif spec.mode == "boss" and run.boss_defeated:
 		run.finish_journey_stage()
-	elif spec.mode != "boss" and nourishment >= int(spec.food) and (hunters_captured >= hunter_quota() if spec.mode == "feed" else objective_count() >= int(spec.target)):
+	elif spec.mode != "boss" and (passage.is_empty() or passage.arrived>0) and nourishment >= int(spec.food) and (hunters_captured >= hunter_quota() if spec.mode == "feed" else objective_count() >= int(spec.target)):
 		if final_surge_enabled and not final_surge_started:
 			start_final_surge(run)
 		elif not final_surge_enabled or final_surge_captured >= final_surge_needed:

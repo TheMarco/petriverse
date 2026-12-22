@@ -28,7 +28,9 @@ func sample(time: float, reduced: bool) -> Dictionary:
 static func displacement(at: Vector2, currents: PackedVector4Array, strokes: PackedVector4Array, strengths: PackedFloat32Array) -> Vector2:
 	# Keep this small bounded field equivalent to water_interaction.gdshaderinc.
 	var offset := Vector2.ZERO
-	for current in currents:
+	for current: Vector4 in currents:
+		# The shader receives four slots even in still water.
+		if current.z==0.0 and current.w==0.0: continue
 		var delta := at-Vector2(current.x,current.y)
 		var distance := delta.length()
 		var radial := delta/maxf(distance,1.0)

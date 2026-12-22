@@ -11,6 +11,30 @@ var wild_algae: Array[Sprite2D] = []
 var keepsakes: Array = []
 var mother: Sprite2D
 var selected := -1
+var calm := false
+
+func favorite() -> void:
+	var record := selected_record()
+	if record.is_empty(): return
+	var profile = game.journey_profile
+	if profile.favorites.has(record.token): profile.favorites.erase(record.token)
+	else: profile.favorites.append(record.token)
+	if game.save_records: profile.save_profile()
+	var sorted: Array = profile.ordered_residents()
+	var index := sorted.find(record)
+	page = index/PAGE_SIZE
+	rebuild()
+	selected = index%PAGE_SIZE
+
+func toggle_calm() -> void:
+	calm = not calm
+
+func first_resident() -> Dictionary:
+	for specimen in game.run.rescued_specimens:
+		var record: Dictionary = game.journey_profile.resident_for(specimen.token)
+		if not record.is_empty(): return record
+	return {}
+
 var page := 0
 var identity := ""
 var clock := 0.0
@@ -37,7 +61,13 @@ func rebuild() -> void:
 		keepsake.sprite.queue_free()
 	keepsakes.clear()
 	selected = -1
-	var residents: Array = game.journey_profile.residents
+	var residents: Array = game.journey_profile.ordered_residents()
+	if showing_epilogue():
+		var first := first_resident()
+		if not first.is_empty():
+			residents = residents.duplicate()
+			residents.erase(first)
+			residents = [first]+residents.slice(maxi(0,residents.size()-11))
 	page = clampi(page,0,maxi(0,ceili(residents.size()/float(PAGE_SIZE))-1))
 	var count := 12 if showing_epilogue() else PAGE_SIZE
 	var start := maxi(0,residents.size()-count) if showing_epilogue() else page*PAGE_SIZE
@@ -78,7 +108,7 @@ func rebuild() -> void:
 			sprite.reparent(self)
 			sprite.z_index = -1
 			var cluster := Vector2.from_angle(-2.75+j*2.1)*275.0
-			keepsakes.append({"sprite":sprite,"feat":feat,"home":cluster+Vector2.from_angle(i*2.399)*(16.0+i*5.0),"phase":i*1.71+j})
+			keepsakes.append({"sprite":sprite,"form":forms_by_feat[feat],"feat":feat,"home":cluster+Vector2.from_angle(i*2.399)*(16.0+i*5.0),"phase":i*1.71+j})
 	identity = collection_key()
 
 func collection_key() -> String:
@@ -90,6 +120,7 @@ func showing_epilogue() -> bool:
 func sync(delta: float) -> void:
 	visible = (game.run.state=="home" and game.home_pond_open) or showing_epilogue()
 	if not visible:
+		calm = false
 		was_open = false
 		return
 	var compact: bool = game.comfort_layout() and not showing_epilogue()
@@ -99,8 +130,9 @@ func sync(delta: float) -> void:
 		welcome_tokens = game.journey_profile.new_residents().map(func(r): return r.token)
 		welcome_remaining = 6.0 if not welcome_tokens.is_empty() else 0.0
 		if not welcome_tokens.is_empty():
-			for i in game.journey_profile.residents.size():
-				if game.journey_profile.residents[i].token == welcome_tokens[0]: page = i / PAGE_SIZE
+			var ordered: Array = game.journey_profile.ordered_residents()
+			for i in ordered.size():
+				if ordered[i].token == welcome_tokens[0]: page = i / PAGE_SIZE
 			identity = ""
 	was_open = true
 	if identity!=collection_key():
@@ -119,6 +151,7 @@ func sync(delta: float) -> void:
 	var epilogue := showing_epilogue()
 	var traits: Array = game.run.mutations if epilogue else game.journey_profile.last_colony_traits
 	MotherAppearance.apply(mother,game.run.stage_index if epilogue else maxi(0,game.journey_profile.deepest_dish*4-1),traits)
+	game.microscope.sync_mother(mother,traits,clock,movement)
 	Anatomy.apply(mother,Anatomy.recipe(traits))
 	mother.material.set_shader_parameter("colony_grade",game.microscope.appearance.colony_grade if epilogue else Vector3.ONE)
 	mother.material.set_shader_parameter("core_damage",game.run.mother_damage.progress_values() if epilogue else PackedFloat32Array([0,0,0,0,0,0,0]))
@@ -166,6 +199,8 @@ func sync(delta: float) -> void:
 			game.run.fluid.stroke(previous,sprite.position,0.85)
 		specimen.water_position = sprite.position
 		sprite.rotation = phase+sin(clock*0.07+phase)*0.35
+		var species: String = specimen.record.form if Forms.valid_form(specimen.record.form,"spore") else "spore"
+		game.microscope.shared_skin(sprite,species,clock,movement)
 		game.microscope.animate_organism(sprite,clock,movement,1.0)
 		var opening := 0.5+sin(clock*TAU/18.0+phase)*0.5
 		sprite.material.set_shader_parameter("visitor_open",opening if specimen.record.rare else 1.0)
@@ -179,6 +214,7 @@ func sync(delta: float) -> void:
 		sprite.position = mother.position+Vector2.from_angle(angle)*(238.0+i%3*25.0)*(0.8 if epilogue else 1.0)+drift
 		sprite.position += game.run.fluid.displacement(sprite.position)*0.65*movement
 		sprite.modulate.a = 0.45
+		game.microscope.shared_skin(sprite,"fern_desmid",clock,movement)
 		game.microscope.animate_organism(sprite,clock,movement,0.7)
 	for keepsake in keepsakes:
 		var sprite: Sprite2D = keepsake.sprite
@@ -186,6 +222,7 @@ func sync(delta: float) -> void:
 		sprite.position = mother.position+keepsake.home+Vector2(sin(clock*0.045+phase),cos(clock*0.033+phase))*8.0
 		sprite.rotation = phase+sin(clock*0.03+phase)*0.12
 		sprite.modulate.a = 0.65
+		game.microscope.shared_skin(sprite,keepsake.form,clock,movement)
 		game.microscope.animate_organism(sprite,clock,movement,0.7)
 	queue_redraw()
 
@@ -209,6 +246,7 @@ func turn_page(direction: int) -> void:
 	page = clampi(page+direction,0,maxi(0,ceili(game.journey_profile.residents.size()/float(PAGE_SIZE))-1))
 
 func _draw() -> void:
+	if calm or game.hud.printing: return
 	for newcomer in specimens:
 		if welcome_tokens.has(newcomer.record.token):
 			draw_circle(newcomer.sprite.position, newcomer.extent*0.6, Color(0.65,0.91,0.80,0.7), false, 2.0, true)

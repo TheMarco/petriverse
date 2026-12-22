@@ -4,6 +4,7 @@ const MotherAppearance = preload("res://scripts/mother_appearance.gd")
 const Save = preload("res://scripts/journey_save.gd")
 
 func exercise() -> void:
+	root.unfocusable = true
 	game = Main.new()
 	game.audio_enabled = false
 	game.save_records = false
@@ -51,6 +52,17 @@ func exercise() -> void:
 	expect(game.run.elapsed==elapsed and game.run.board.anchors==anchors and game.run.rng.state==rng_state, "Watching evolution cannot advance the encounter or consume gameplay randomness")
 	expect(reveal.mother.texture==MotherAppearance.ELASTIC_YOUNG and reveal.mother.material.get_shader_parameter("evolution_form")==Vector4.ZERO, "The Mother's first specialization lives in her artwork, without a distorted outline")
 	expect(MotherAppearance.texture_for(2,["elastic"])==MotherAppearance.ELASTIC_GROWING and MotherAppearance.texture_for(4,["elastic"])==MotherAppearance.ELASTIC_MATURE and MotherAppearance.texture_for(8,["elastic"])==MotherAppearance.ELASTIC_SIX and MotherAppearance.texture_for(10,["elastic"])==MotherAppearance.ELASTIC_SEVEN, "The same lineage grows through four, five, six and seven organelles")
+	reveal.toggle_inspection()
+	await capture("evolution-inspect")
+	if DisplayServer.get_name()!="headless":
+		expect(reveal.lens.rig!=null and reveal.lens.traits==["elastic"] and reveal.lens.skin==MotherAppearance.ELASTIC_YOUNG,"The inspection lens inherits the purchased mutation and current growth")
+	reveal.toggle_inspection()
+	var quality: int = game.visual_quality
+	game.visual_quality = 0
+	reveal.toggle_inspection()
+	expect(reveal.lens.rig==null and reveal.lens.texture==MotherAppearance.ELASTIC_YOUNG,"Light magnifies the player's actual lineage")
+	reveal.toggle_inspection()
+	game.visual_quality = quality
 	key(KEY_ENTER)
 	await refresh()
 	expect(not reveal.visible and game.run.state==Run.BRIEF and game.hud.center_button.visible, "Enter dismisses the reveal without starting the mission")

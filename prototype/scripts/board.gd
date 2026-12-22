@@ -13,6 +13,12 @@ const MAX_SPEED := 12.0
 const CELL_SPACING := 60.0
 var local_triangles: Array = []
 var local_edges: Array = []
+# Nearby, non-adjacent edges for the crossing check. Each endpoint can move
+# anywhere within this margin before we need to rebuild the candidate lists.
+const EDGE_MARGIN := 12.0
+const REFRESH_DISTANCE := EDGE_MARGIN - MAX_SPEED*MOTION_STEP - 0.001
+var edge_origins := PackedVector2Array()
+var nearby_edges := {}
 var neighbors: Array = []
 var edges: Array = []
 var triangles: Array = []
@@ -56,6 +62,7 @@ func _init() -> void:
 	reset_motion()
 
 func reset_motion() -> void:
+	edge_origins.clear()
 	anchors = rest_anchors.duplicate()
 	motion_times.fill(0.0)
 	motion_homes = anchors.duplicate()
@@ -73,7 +80,31 @@ func step_motion(delta: float, held: Array = [], fluid: RefCounted = null) -> vo
 		motion_accumulator = maxf(0.0,motion_accumulator-MOTION_STEP)
 		wander_step(held,fluid)
 
+func refresh_edge_candidates() -> void:
+	if edge_origins.size()==anchors.size():
+		var valid := true
+		for i in anchors.size():
+			if anchors[i].distance_squared_to(edge_origins[i]) > REFRESH_DISTANCE*REFRESH_DISTANCE:
+				valid = false
+				break
+		if valid: return
+	edge_origins = anchors.duplicate()
+	nearby_edges.clear()
+	var bounds: Array[Rect2] = []
+	for e: Vector2i in edges:
+		var box := Rect2(anchors[e.x],Vector2.ZERO).expand(anchors[e.y]).grow(EDGE_MARGIN)
+		nearby_edges[e] = []
+		for i in bounds.size():
+			if not box.intersects(bounds[i],true): continue
+			var f: Vector2i = edges[i]
+			if e.x==f.x or e.x==f.y or e.y==f.x or e.y==f.y: continue
+			nearby_edges[e].append(f)
+			nearby_edges[f].append(e)
+		bounds.append(box)
+
 func wander_step(held: Array, fluid: RefCounted = null) -> void:
+	# Check the actual positions each step, including after restoring a save.
+	refresh_edge_candidates()
 	for id in anchors.size():
 		if held.has(id):
 			continue
@@ -93,8 +124,8 @@ func wander_step(held: Array, fluid: RefCounted = null) -> void:
 			if other == id:
 				continue
 			var away := position-anchors[other]
-			var distance := away.length()
-			if distance < 92.0:
+			if away.length_squared() < 92.0*92.0:
+				var distance := away.length()
 				desired += away/maxf(distance,0.01)*pow((92.0-distance)/32.0,2.0)*16.0
 		var radial := position-center
 		var radius := radial.length()
@@ -116,19 +147,25 @@ func wander_step(held: Array, fluid: RefCounted = null) -> void:
 			desired += normal*maxf(0.0,42.0-altitude)*0.65
 		velocities[id] = velocities[id].lerp(desired.limit_length(MAX_SPEED),1.0-exp(-MOTION_STEP/0.7))
 		var candidate := position+velocities[id]*MOTION_STEP
-		if can_move(id,candidate):
+		# A move outside the cached bounds needs the full check. Subsequent
+		# moves in this same step must also account for that new position.
+		if not edge_origins.is_empty() and candidate.distance_squared_to(edge_origins[id])>EDGE_MARGIN*EDGE_MARGIN:
+			edge_origins.clear()
+		if can_move(id,candidate,not edge_origins.is_empty()):
 			anchors[id] = candidate
 		else:
 			# Deflect gradually instead of teleporting or pushing a held neighbor.
 			velocities[id] = velocities[id].rotated(0.08 if id%2==0 else -0.08)*0.92
 
-func can_move(id: int, candidate: Vector2) -> bool:
+func can_move(id: int, candidate: Vector2, use_candidates := false) -> bool:
 	if candidate.distance_squared_to(center) > pow(dish_radius-35.0,2.0):
 		return false
 	for other in anchors.size():
 		# A legacy snapshot may already have slightly closer hit targets. Permit
 		# separation to improve instead of trapping both cells in that old state.
-		if other!=id and candidate.distance_squared_to(anchors[other]) < minf(CELL_SPACING*CELL_SPACING,anchors[id].distance_squared_to(anchors[other]))-0.0001:
+		if other==id: continue
+		var gap := candidate.distance_squared_to(anchors[other])
+		if gap < CELL_SPACING*CELL_SPACING-0.0001 and gap < anchors[id].distance_squared_to(anchors[other])-0.0001:
 			return false
 	var old := anchors[id]
 	anchors[id] = candidate
@@ -138,14 +175,15 @@ func can_move(id: int, candidate: Vector2) -> bool:
 			safe = false
 			break
 	if safe:
-		for e in local_edges[id]:
+		for e: Vector2i in local_edges[id]:
 			var a := anchors[e.x]
 			var b := anchors[e.y]
 			if Geometry.distance_to_segment(center,a,b) < mother_radius+18.0:
 				safe = false
 				break
-			for f in edges:
-				if e.x==f.x or e.x==f.y or e.y==f.x or e.y==f.y:
+			var candidates: Array = nearby_edges[e] if use_candidates else edges
+			for f: Vector2i in candidates:
+				if not use_candidates and (e.x==f.x or e.x==f.y or e.y==f.x or e.y==f.y):
 					continue
 				var c := anchors[f.x]
 				var d := anchors[f.y]

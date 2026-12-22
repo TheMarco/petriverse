@@ -20,6 +20,8 @@ func exercise() -> void:
 	loaded.path = profile.path
 	loaded.load_profile()
 	expect(loaded.pond_memories==profile.pond_memories and loaded.resident_label(loaded.residents[0])=="Luna","Names and earned gardens survive a real disk reload")
+	expect(loaded.residents[0].loop==capture.polygon,"The postcard preserves this resident's actual loop")
+	expect(loaded.pond_memories[0].diagram.path==capture.polygon and loaded.pond_memories[0].diagram.kinds==capture.prey_kinds,"The garden remembers the real winning loop and contents")
 	var before := Save.capture(run)
 	var retry := Run.new(true,4,true,true)
 	Save.restore(retry,before)
@@ -66,6 +68,15 @@ func exercise() -> void:
 	var guide: Dictionary = loaded.companion_for(young,loaded.residents)
 	expect(guide.token==token and loaded.relationship(young,guide).contains("Luna"),"A young actual rescue recognizes a mature named companion")
 	expect(loaded.companion_for(young,[young]).is_empty(),"A single visible resident never invents an offscreen companion")
+	loaded.favorites.append(young.token)
+	loaded.water_sightings = {"0":["spore"],"1":["regent"]}
+	loaded.watched_species = ["regent"]
+	loaded.save_profile()
+	var fresh := Profile.new()
+	fresh.path = loaded.path
+	fresh.load_profile()
+	expect(fresh.ordered_residents().front().token==young.token and fresh.residents.front().token==token,"Favorites sort the display without changing who came home first")
+	expect(fresh.watched_species==["regent"] and fresh.water_sightings["1"]==["regent"],"Film completion and water history survive reload")
 	var mature := loaded.maturity(young)
 	loaded.observe(run)
 	expect(loaded.maturity(young)==mature,"Companionship does not farm additional growth")

@@ -33,8 +33,8 @@ func exercise() -> void:
 	# Settings: every option is a HUD control inside one compact dialog.
 	game.toggle_sound_settings()
 	await refresh()
-	var options: Array = [hud.music_slider, hud.effects_slider, hud.mute_button, hud.mode_button, hud.assist_button, hud.slow_button, hud.comfort_motion_button, hud.contrast_button, hud.text_button, hud.quality_button, hud.fullscreen_button, hud.sound_close]
-	expect(options.all(func(c): return c.visible), "Settings shows all twelve controls at normal size")
+	var options: Array = [hud.music_slider, hud.effects_slider, hud.mute_button, hud.mode_button, hud.assist_button, hud.slow_button, hud.comfort_motion_button, hud.contrast_button, hud.text_button, hud.quality_button, hud.fullscreen_button, hud.sound_close, hud.voice_slider]+hud.optic_buttons
+	expect(options.all(func(c): return c.visible), "Settings shows all controls at normal size")
 	expect(not game.readable_ui.screen.visible, "Settings no longer uses the large reflowed panel in a normal window")
 	expect(options.all(func(c): return hud.SETTINGS.encloses(c.get_global_rect())), "Every settings control sits inside the dialog")
 	var overlaps := false
@@ -42,6 +42,11 @@ func exercise() -> void:
 		for j in range(i + 1, options.size()):
 			overlaps = overlaps or options[i].get_global_rect().intersects(options[j].get_global_rect())
 	expect(not overlaps, "No two settings controls overlap")
+	var model_button: Button = hud.optic_buttons[game.OPTICS.keys().find("models")]
+	click_button(model_button)
+	await refresh()
+	expect(game.visual_options.models and model_button.text=="On","The models toggle changes only the optical preference")
+	click_button(model_button)
 	click_button(hud.assist_button)
 	await refresh()
 	expect(game.assisted_closure and hud.assist_button.text == "On", "Closure assistance toggles from its row")
@@ -106,6 +111,13 @@ func exercise() -> void:
 	click_button(hud.compare_button)
 	await refresh()
 	expect(not game.comparisons_open and not hud.cards[0].detailed, "Show cards turns them back")
+	var recipe: Array = run.route_plan.duplicate(true)
+	var roster: Array = run.expedition_roster.duplicate(true)
+	var seed_before: int = run.run_seed
+	run.state = Run.SUCCESS
+	game.replay_current()
+	expect(run.replaying_recipe and run.run_seed==seed_before and run.route_plan==recipe and run.expedition_roster==roster,"Replay restores the exact completed seed, recipe and expedition roster")
+	expect(run.state==Run.BRIEF and run.score==0 and run.rescued_specimens.is_empty(),"Replay begins a fresh run")
 	game.queue_free()
 	await process_frame
 	print("INTERFACE DIALOGS: %d checks; %d failures" % [checks, failures.size()])

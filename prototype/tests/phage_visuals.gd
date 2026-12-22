@@ -28,13 +28,18 @@ func setup() -> void:
 	game.save_records = false
 	game.preferences_enabled = false
 	game.audio_enabled = false
+	game.visual_options.models = "--models" in OS.get_cmdline_user_args()
 	root.add_child(game)
 	game.set_process(false)
 	game.set_physics_process(false)
 	game.set_process_unhandled_input(false)
 	game.run.route_plan = game.run.JourneyRoute.make(73)
-	game.run.route_position = 4
-	game.run.stage_index = 2
+	game.run.route_position = game.run.route_plan.find_custom(func(spec): return spec.get("phage_lesson",false))
+	if game.run.route_position<0:
+		push_error("Small allies is missing from the journey")
+		quit(1)
+		return
+	game.run.stage_index = game.run.route_plan[game.run.route_position].stage
 	game.run.start_stage()
 	game.run.begin_encounter()
 	game.run.enemies.clear()
@@ -76,6 +81,9 @@ func _process(_delta: float) -> bool:
 			expect(group.host_id==body.id,"A nudge in the rendered dish attaches phages to the bacterium")
 			var virion: Sprite2D = game.microscope.phage_visual.sprites["%d:0" % group.id]
 			expect(virion.material.get_shader_parameter("contraction")>0.9,"Attachment contracts each virion's tail")
+			if game.visual_options.models:
+				var view = game.microscope.shared_views.get("phage5")
+				expect(view!=null and view.motion.active=="Dock" and view.dyes[0].get_shader_parameter("dock")>.9 and virion.material.get_shader_parameter("live_surface")==view.texture,"Attached phages project the contracted 3D sheath")
 			var clock: float = virion.material.get_shader_parameter("clock")
 			var position: Vector2 = virion.position
 			var age: float = body.infection_age
@@ -92,6 +100,8 @@ func _process(_delta: float) -> bool:
 			call_deferred("photo","phages-attached")
 		570:
 			var sprite: Sprite2D = game.microscope.enemies[body.id].get_meta("lobes")[0]
+			if game.visual_options.models:
+				expect(sprite.has_meta("lens") and sprite.get_meta("lens").motion.active=="Inflate","Infected Copper is still a live 3D mesh")
 			expect(sprite.material.get_shader_parameter("infection")>0.6,"Host visibly swells and changes during infection")
 			call_deferred("photo","phages-infected")
 		750:
@@ -110,5 +120,10 @@ func _process(_delta: float) -> bool:
 func draw_frame() -> void: RenderingServer.force_draw(false,1.0/60.0)
 func photo(label: String) -> void:
 	if DisplayServer.get_name()=="headless": return
-	RenderingServer.force_draw(false)
-	root.get_texture().get_image().save_png("res://artifacts/"+label+("-detail" if "--closeup" in OS.get_cmdline_user_args() else "")+".png")
+	# draw_frame is queued immediately after photo on this simulation tick.
+	await RenderingServer.frame_post_draw
+	if game.visual_options.models: label += "-3d"
+	var path := "res://artifacts/"+label+("-detail" if "--closeup" in OS.get_cmdline_user_args() else "")+".png"
+	if game.get_viewport().get_texture().get_image().save_png(path)!=OK:
+		failures += 1
+		printerr("Cannot capture ",path)

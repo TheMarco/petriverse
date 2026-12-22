@@ -12,6 +12,8 @@ var status: Label
 var goal: Label
 var instruction: Label
 var feedback: Label
+var hint_button: Button
+var film_button: Button
 var controls: Array[Control] = []
 ## The main dialog panel shrinks to its content, up to the full window height.
 var fitted: PanelContainer
@@ -87,10 +89,11 @@ func screen_key() -> String:
 	if game.settings_open: return "settings"
 	if game.comparisons_open: return "comparisons"
 	if game.help_open: return "help"
-	if game.journal_open: return "journal:%d:%d" % [game.hud.journal_page, game.journey_profile.discovered.size()+run.seen_species.size()]
+	if game.journal_open: return "journal:%d:%d:%d:%d" % [game.hud.journal_filter,game.journey_profile.watched_species.size(),game.hud.journal_page, game.journey_profile.discovered.size()+run.seen_species.size()]
 	if game.hud.renaming(): return "rename"
-	if run.state == run.HOME: return "pond:%d:%d:%d" % [game.home_pond.page, game.home_pond.selected, game.home_pond.welcome_tokens.size()] if game.home_pond_open else "home"
+	if run.state == run.HOME: return "pond:%s:%s:%d:%d:%d" % [str(game.home_pond.calm),str(game.journey_profile.favorites),game.home_pond.page, game.home_pond.selected, game.home_pond.welcome_tokens.size()] if game.home_pond_open else "home"
 	if game.round_result_showing(): return "settling:" + run.state
+	if run.state==run.ACTIVE: return "active:"+str(game.compact_hints)
 	if run.state == run.BRIEF: return "brief:%d:%d:%s" % [run.stage_index,run.growth_slot(),str(run.Habitats.pending(run))]
 	return run.state + ":" + str(run.offered_mutations)
 
@@ -98,7 +101,7 @@ func sync() -> void:
 	# Normal windows draw every dialog in the HUD; this layout serves small windows and larger text.
 	var enabled: bool = game.comfort_layout()
 	var reveal: bool = game.evolution_reveal != null and game.evolution_reveal.visible
-	screen.visible = enabled and not reveal
+	screen.visible = enabled and not reveal and not game.hud.printing
 	game.hud.visible = true
 	if not enabled or reveal: return
 	var key := screen_key()
@@ -165,13 +168,16 @@ func rebuild(key: String) -> void:
 			label("%d lives rescued · %d evolutions · %d score" % [game.run.total_rescued,game.run.mutations.size(),game.run.score])
 			label("Meet the lives you brought home in your pond.")
 			button("Visit your home pond", game.return_home, true)
+			if not game.run.route_plan.is_empty():
+				label(game.hud.replay_note(),24,UI.MUTED)
+				button("Replay this current",game.replay_current)
 		"confirm":
 			label("Start a new journey?", 38)
 			label(game.hud.confirm_summary(), 25, UI.ACCENT)
 			label("A new journey ends this one. Your home pond residents, discoveries and unlocked colonies stay with you.", 24, UI.MUTED)
 			button("Keep my journey · Escape", game.cancel_new_journey, true)
 			button("Start a new journey", game.confirm_new_journey)
-			controls[0].grab_focus.call_deferred()
+			controls[0].grab_focus()
 		"rename":
 			label("Give this life a name", 38)
 			var edit := LineEdit.new()
@@ -191,11 +197,19 @@ func link_focus() -> void:
 		controls[i].focus_next = controls[i].get_path_to(controls[(i+1)%controls.size()])
 		controls[i].focus_previous = controls[i].get_path_to(controls[posmod(i-1,controls.size())])
 
+func toggle_hints() -> void:
+	if game.run.selection.active or game.run.nudge.target_id>=0: return
+	game.compact_hints = not game.compact_hints
+
 func build_active() -> void:
 	body = panel(Rect2(24, 14, 1232, 150), false)
 	var top := row()
 	status = label("", 24, UI.INK, top)
 	status.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	film_button = button("Film",game.creature_cinema.watch_new_film,false,top) if game.creature_cinema!=null else null
+	if film_button!=null: film_button.size_flags_horizontal = Control.SIZE_FILL
+	hint_button = button("Hints" if game.compact_hints else "Enlarge dish",toggle_hints,false,top)
+	hint_button.size_flags_horizontal = Control.SIZE_FILL
 	var help := button("Help", game.toggle_help, false, top)
 	help.custom_minimum_size.x = 120
 	help.size_flags_horizontal = Control.SIZE_FILL
@@ -203,16 +217,20 @@ func build_active() -> void:
 	pause.custom_minimum_size.x = 140
 	pause.size_flags_horizontal = Control.SIZE_FILL
 	goal = label("", 24, UI.FOOD)
-	body = panel(Rect2(24, 712, 1232, 174))
+	body = panel(Rect2(24,800,1232,86) if game.compact_hints else Rect2(24,712,1232,174))
 	instruction = label("", 27)
 	feedback = label("", 24, UI.ACCENT)
 	link_focus()
 
 func update_active() -> void:
 	var run = game.run
+	if film_button!=null: film_button.visible = not game.creature_cinema.pending_ids.is_empty() and not run.selection.active and run.state==run.ACTIVE
+	hint_button.disabled = run.selection.active or run.nudge.target_id>=0
+	instruction.visible = not game.compact_hints
 	status.text = "%s · %d/%d    Mother %d/%d    Food saved %d" % [run.JourneyPlan.dish(run.stage_index).name, run.encounter_index()+1,run.encounter_total(),run.integrity,run.max_integrity,run.biomass]
 	if game.save_message.begins_with("Could not"): status.text += " · Save failed"
 	var progress := "%d boss hits left · %d/6 charge" % [3-run.harvest.boss_hits,run.harvest.nourishment] if run.harvest.spec.mode=="boss" else "%d/%d food" % [run.harvest.nourishment,run.harvest.spec.food]
+	if run.Lesson.practice(run): progress = "Free practice · food saved"
 	var objective: String = Guidance.objective_text(run)
 	if run.harvest.spec.mode!="boss" and not objective.is_empty(): progress += " · "+objective
 	goal.text = run.harvest.spec.name+" · "+progress
@@ -222,24 +240,25 @@ func update_active() -> void:
 		instruction.text = "The colony is settling" if run.state==run.EVOLVE else "The encounter has ended"
 		feedback.text = "Your next choice appears after digestion."
 		return
-	var guide: Dictionary = Guidance.next_action(run, game.click_mode)
+	var view: Dictionary = game.hud.selection_view
+	var guide: Dictionary = view.guide
 	instruction.text = guide.title
-	if run.selection.can_close():
-		var meal: Dictionary = run.harvest_preview()
+	if not view.meal.is_empty():
+		var meal: Dictionary = view.meal
 		feedback.text = game.CaptureFeedback.summary(meal)+" · "+game.CaptureFeedback.health_text(meal,run.integrity)
-		var recovery: float = run.Mutations.recovery(run.mutations,run.selection.path.size(),run.board.tuning.recovery_seconds) + game.hud.LoopStrain.penalty(run.selection.path,run.board.anchors)
-		feedback.text += " · Cells ready in %.1fs" % recovery
-		if game.capture_feedback.warning_remaining>0.0 and meal.poison>0: instruction.text = "Poison entered the loop · cancel or reshape"
+		feedback.text += " · Cells ready in %.1fs" % view.recovery
+		if game.compact_hints and guide.urgent: feedback.text = guide.title+" · "+game.CaptureFeedback.health_text(meal,run.integrity)
 		feedback.add_theme_color_override("font_color", UI.DANGER if meal.poison>0 else UI.ACCENT)
 	else:
 		feedback.text = game.toast if game.toast_time>0 and not guide.urgent else guide.detail
 		if game.hud.nudge_relevant(): feedback.text += " · Nudge ready" if run.nudge.cooldown<=0 else " · Nudge in %.1fs" % run.nudge.cooldown
+		if game.compact_hints: feedback.text = guide.title
 		feedback.add_theme_color_override("font_color", UI.ACCENT)
 
 func build_settings() -> void:
 	label("Sound and comfort", 38)
 	label("Small windows and larger text use this reflowed layout.", 24, UI.MUTED)
-	for entry in [["Music",game.soundscape.music_volume,game.soundscape.set_music_volume],["Living sounds",game.soundscape.effects_volume,game.soundscape.set_effects_volume]]:
+	for entry in [["Music",game.soundscape.music_volume,game.soundscape.set_music_volume],["Living sounds",game.soundscape.effects_volume,game.soundscape.set_effects_volume],["Narration",game.soundscape.narration_volume,game.soundscape.set_narration_volume]]:
 		var line := row()
 		var caption := label("%s · %d%%" % [entry[0],entry[1]*100],24,UI.INK,line)
 		caption.custom_minimum_size.x = 340
@@ -256,6 +275,8 @@ func build_settings() -> void:
 	button("Input: " + ("Click cells, then Enter" if game.click_mode else "Hold and drag"), game.toggle_mode)
 	button("Motion: " + ("Reduced" if game.reduced_motion else "Full"), game.toggle_motion)
 	button("Markers: " + ("High contrast" if game.high_contrast else "Standard"), game.toggle_contrast)
+	for key in game.OPTICS:
+		button(game.OPTICS[key]+" · "+("On" if game.visual_options[key] else "Off"),game.toggle_optic.bind(key))
 	button("Text: " + ("Larger" if game.large_text else "Standard"), game.toggle_text)
 	button("Closure assistance: " + ("On" if game.assisted_closure else "Off"), game.toggle_assistance)
 	label("Assistance closes a valid loop when you release just outside its starting cell.", 23, UI.MUTED)
@@ -272,12 +293,13 @@ func build_home() -> void:
 	if not game.resume_data.is_empty(): button("Continue your journey", game.resume_journey, true)
 	button("Begin a new journey", game.request_new_journey.bind("wanderer"), game.resume_data.is_empty())
 	button("Visit your home pond · %d residents" % game.journey_profile.residents.size(), game.toggle_home_pond)
-	if not game.journey_profile.new_residents().is_empty(): label("%d new lives are waiting to come home." % game.journey_profile.new_residents().size(),24,UI.ACCENT)
+	var newcomers: int = game.journey_profile.new_residents().size()
+	if newcomers>0: label("One new life is waiting to come home." if newcomers==1 else "%d new lives are waiting to come home." % newcomers,24,UI.ACCENT)
 	for colony in game.run.JourneyPlan.COLONIES.slice(1):
 		if game.journey_profile.unlocked(colony.id): button("Start as "+colony.name+" · "+colony.detail, game.request_new_journey.bind(colony.id))
 	button("Field journal", game.toggle_journal)
 	button("How to play", game.toggle_help)
-	button("Experiments · three playable ideas",game.open_experiments)
+	button("Experiments · weekly puzzle",game.open_experiments)
 	button("Settings", game.toggle_sound_settings)
 
 func build_help() -> void:
@@ -288,17 +310,20 @@ func build_help() -> void:
 	label("Nudge: drag a cyst away from food, or a silver phage cluster toward a copper bacterium. One push every six seconds.")
 	if game.run.state != game.Run.HOME:
 		for text in Guidance.goals(game.run): label("• "+text,25,UI.FOOD)
+	label("G focuses the next lesson cell. Arrows move between blue cells. Enter selects and commits, Backspace undoes. N chooses a nudge target. Aim with arrows.",24,UI.ACCENT)
 	label("Space pauses. H opens help. J opens the journal. V opens settings. Tab moves keyboard focus.",24,UI.MUTED)
 	button("Return · Escape", game.toggle_help, true)
 
 func build_journal() -> void:
 	label("Field journal",38)
-	var entries: Array = game.run.JourneyPlan.SPECIES
+	button("Filter · "+game.hud.FILTERS[game.hud.journal_filter]+"  ›",game.hud.change_filter)
+	var entries: Array = game.hud.journal_entries()
+	if entries.is_empty(): label("No entries in this view yet.",25)
 	var first: int = game.hud.journal_page * 4
 	for entry in entries.slice(first, mini(first+4, entries.size())):
 		var known: bool = game.journey_profile.discovered.has(entry.id) or game.run.seen_species.has(entry.id)
 		label(entry.name if known else "Undiscovered",29,UI.ACCENT)
-		label(entry.detail if known else game.run.JourneyPlan.search_hint(entry),25)
+		label(game.hud.journal_detail(entry) if known else game.run.JourneyPlan.search_hint(entry),25)
 		if known and game.creature_cinema != null: button("Watch "+entry.name+" film", game.creature_cinema.present.bind(entry.id,true))
 	var navigation := row()
 	if first>0: button("Previous",game.hud.turn_journal.bind(-1),false,navigation)
@@ -314,7 +339,10 @@ func build_brief() -> void:
 		button("Feeder · extra food from clean meals of four or more",game.choose_growth_role.bind("feeder"))
 	elif run.Habitats.pending(run):
 		label("Choose the next habitat",38)
-		label("Food-rich water has larger blooms and the usual hunter arrivals. Shelter has smaller blooms, fewer hunters and a guaranteed rare visitor.")
+		if run.harvest.spec.get("current_fork",false):
+			label("Both routes start with nine food. The fast channel runs beside poison. The sheltered eddies bring fewer hunters and a rare visitor.")
+		else:
+			label("Food-rich water has larger blooms and the usual hunter arrivals. Shelter has smaller blooms, fewer hunters and a guaranteed rare visitor.")
 		button("Take the food-rich route",game.choose_habitat.bind("bloom"),true)
 		button("Take the sheltered route",game.choose_habitat.bind("refuge"))
 	else:
@@ -328,8 +356,12 @@ func build_brief() -> void:
 func build_evolution() -> void:
 	var run = game.run
 	label("How will your colony evolve?",36)
+	if not game.hud.rescued_here().is_empty():
+		button("Name "+game.journey_profile.resident_label(game.hud.rescued_here()),game.hud.begin_rename)
 	if game.comparisons_open: button("Back to visual cards · Escape",game.toggle_comparisons)
 	label("%d food saved · upgrades stay for this journey" % run.biomass,25,UI.FOOD)
+	if run.can_exchange(): label("Swap out "+run.Mutations.journey_definition(run.mutations[-1]).name+" for free, or keep all six.",25,UI.ACCENT)
+	if run.last_capture.has("recovery"): label("Your last loop took %.1fs to recover, including %.1fs from long links." % [run.last_capture.recovery,run.last_capture.get("strain",0.0)],24)
 	for i in run.offered_mutations.size():
 		var data: Dictionary = run.Mutations.journey_definition(run.offered_mutations[i])
 		label(data.name,29,UI.ACCENT)
@@ -340,6 +372,7 @@ func build_evolution() -> void:
 		var choice := button("Choose for %d food · %d left" % [run.evolution_cost(),maxi(0,run.biomass-run.evolution_cost())],game.choose_evolution.bind(i),true)
 		choice.disabled = run.biomass < run.evolution_cost()
 	if run.integrity < run.max_integrity:
+		label("Repairs "+run.repair_preview()+" before "+run.next_encounter_name(),24,UI.ACCENT)
 		var repair := button("Repair +%d health for %d food" % [mini(2,run.max_integrity-run.integrity),run.repair_cost()],game.repair_and_travel)
 		repair.disabled = run.biomass < run.repair_cost() or run.repair_waiting() or run.repair_needs_deeper_wound()
 	button("Keep food and travel",game.travel_without_evolution)
@@ -349,6 +382,12 @@ func build_pond() -> void:
 	body = panel(Rect2(24,14,1232,112),false)
 	var top := row()
 	label("Your home pond · %d lives" % game.journey_profile.residents.size(),29,UI.INK,top).size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var calm := button("Show controls" if game.home_pond.calm else "Quiet view",game.home_pond.toggle_calm,false,top)
+	calm.custom_minimum_size.x = 210
+	calm.size_flags_horizontal = Control.SIZE_FILL
+	if game.home_pond.calm: return
+	var print_card := button("Save postcard",game.hud.save_postcard,false,top)
+	print_card.size_flags_horizontal = Control.SIZE_FILL
 	var back := button("Back",game.toggle_home_pond,false,top)
 	back.size_flags_horizontal = Control.SIZE_FILL
 	back.custom_minimum_size.x = 140
@@ -357,10 +396,12 @@ func build_pond() -> void:
 	fitted_column = body
 	fitted_bottom = 886.0
 	if game.save_message.begins_with("Could not"): label(game.save_message,24,UI.DANGER)
+	if game.save_message.begins_with("Postcard saved"): label(game.save_message,24,UI.ACCENT)
 	if not game.home_pond.welcome_tokens.is_empty(): label(("Welcome home · one new life, safe in your care" if game.home_pond.welcome_tokens.size()==1 else "Welcome home · %d new lives, safe in your care" % game.home_pond.welcome_tokens.size()),27,UI.FOOD)
 	var resident: Dictionary = game.home_pond.selected_record()
 	if not resident.is_empty():
 		label(game.journey_profile.resident_label(resident),29,UI.ACCENT)
+		button("Unfavorite" if game.journey_profile.favorites.has(resident.token) else "Favorite",game.home_pond.favorite)
 		label(game.journey_profile.habit(resident),24)
 		label(game.journey_profile.origin_text(resident),24)
 		label(game.journey_profile.relationship(resident,game.home_pond.selected_companion()),24,UI.ACCENT)

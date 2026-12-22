@@ -18,9 +18,14 @@ func refresh() -> void:
 	await process_frame
 func capture(name: String) -> void:
 	await refresh()
-	RenderingServer.force_draw(false)
-	if DisplayServer.get_name() != "headless":
-		expect(root.get_texture().get_image().save_png("res://artifacts/" + name + ".png") == OK, "Saved " + name)
+	if DisplayServer.get_name() == "headless":
+		RenderingServer.force_draw(false)
+		return
+	var automatic := RenderingServer.render_loop_enabled
+	RenderingServer.render_loop_enabled = true
+	await RenderingServer.frame_post_draw
+	RenderingServer.render_loop_enabled = automatic
+	expect(game.get_viewport().get_texture().get_image().save_png("res://artifacts/" + name + ".png") == OK, "Saved " + name)
 func mouse(at: Vector2, pressed: bool) -> void:
 	var event := InputEventMouseButton.new()
 	event.position = at

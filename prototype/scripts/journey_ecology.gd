@@ -60,7 +60,14 @@ func begin(run: RefCounted) -> void:
 	if run.harvest.spec.mode == "boss":
 		spawn_gates(run)
 	if run.harvest.spec.get("phage_lesson",false):
-		var body = add(run,"bacterium",run.harvest.rotation,pocket(run,run.harvest.rotation))
+		var area: int = run.harvest.rotation
+		if run.harvest.spec.get("revision",0)>=2:
+			area = (area+1)%8
+			var snack = run.enemies[0]
+			snack.origin = pocket(run,area)+Vector2(12,0)
+			snack.nucleus = snack.origin
+			snack.drift = Vector2.ZERO
+		var body = add(run,"bacterium",area,pocket(run,area))
 		run.phages.pair(run,body)
 	if run.stage_index==2 and not run.harvest.spec.get("generated",false):
 		run.next_enemy_id += 1
@@ -82,6 +89,18 @@ func announce(text: String) -> void:
 	notice = text
 	notice_time = 5.0
 
+func clear_triangle(run: RefCounted, aim: Vector2, avoid: Array) -> Vector2:
+	var best := INF
+	var point := aim
+	for triangle in run.board.triangles:
+		var p := Vector2.ZERO
+		for id in triangle: p += run.board.anchors[id]/3.0
+		if avoid.any(func(other): return p.distance_to(other)<81.0): continue
+		if p.distance_to(aim)<best:
+			point = p
+			best = p.distance_to(aim)
+	return point
+
 func spawn_gates(run: RefCounted, holder: RefCounted = null) -> void:
 	var boss = run.boss() if holder==null else holder
 	if boss == null or boss.health <= 0 or (boss.is_boss() and boss.variant!=1):
@@ -89,12 +108,24 @@ func spawn_gates(run: RefCounted, holder: RefCounted = null) -> void:
 	run.enemies = run.enemies.filter(func(e): return not boss.gate_ids.has(e.id))
 	boss.gate_ids.clear()
 	boss.shield_remaining = 0.0
+	var broken: bool = boss.is_boss() and boss.round_index>0 and run.harvest.spec.get("revision",0)>=2
+	var occupied: Array = [boss.nucleus]
 	for i in 2:
 		var area: int = posmod(run.harvest.rotation + (boss.round_index*3 if boss.is_boss() else 0) + i*2,8)
 		var at: Vector2 = pocket(run,area) if boss.is_boss() else boss.nucleus+Vector2(-27 if i==0 else 27,12)
+		if broken:
+			at = clear_triangle(run,boss.nucleus+Vector2(-118 if i==0 else 118,62),occupied)
+			occupied.append(at)
 		var guard = add(run,"warden",area,at)
 		guard.spawning = 0.0
 		boss.gate_ids.append(guard.id)
+	if broken and not run.harvest.fracture_supplied:
+		run.harvest.fracture_supplied = true
+		var spot := clear_triangle(run,boss.nucleus+Vector2(0,155),occupied)
+		for i in 3:
+			run.next_enemy_id += 1
+			run.enemies.append(run.Harvest.Organism.new(run.next_enemy_id,"food",spot+Vector2.from_angle(i*TAU/3)*13.0,Vector2(2,3),float(i)))
+		announce("Glass fractured · follow the new shield strands and find three food")
 	gates_spawned = true
 
 func resolve_gates(run: RefCounted) -> void:
@@ -132,6 +163,8 @@ func step(run: RefCounted, delta: float) -> void:
 				if food.kind not in ["food","cyst"]:
 					continue
 				var toward: Vector2 = holder.nucleus-food.nucleus
+				if holder.round_index>0 and run.harvest.spec.get("revision",0)>=2:
+					toward += Vector2(-79 if food.kind=="food" else 79,0)
 				var distance := toward.length()
 				if distance>60.0 and distance<250.0:
 					food.origin += toward.normalized()*strength*3.0*delta*(1.0-distance/350.0)
@@ -157,7 +190,7 @@ func step(run: RefCounted, delta: float) -> void:
 			continue
 		match body.kind:
 			"grazer", "bacterium":
-				if body.kind=="bacterium" and body.infection_age>=3.0:
+				if body.kind=="bacterium" and (body.infection_age>=3.0 or (body.stored_food>0 and body.age<14.0 and run.harvest.spec.get("phage_lesson",false) and run.harvest.spec.get("revision",0)>=2)):
 					body.destination = body.nucleus
 					continue
 				var food = null
@@ -358,7 +391,7 @@ func spawn_event(run: RefCounted, event: Dictionary) -> void:
 		"bloom":
 			run.harvest.spawn_bloom(run,area)
 		"spore":
-			if run.enemies.filter(func(e): return e.kind == "spore").size()<3:
+			if run.harvest.passage.is_empty() and run.enemies.filter(func(e): return e.kind == "spore").size()<3:
 				run.harvest.spawn_spore(run,area)
 		"hunter":
 			if run.enemies.filter(func(e): return e.kind in ["drifter","shellback","twinspore","divider"]).size()>=4:

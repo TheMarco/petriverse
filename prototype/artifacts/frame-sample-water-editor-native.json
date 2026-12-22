@@ -1,0 +1,58 @@
+{
+  "background_specimens": 46,
+  "board_update": {
+    "max_ms": 31.958,
+    "median_ms": 1.986,
+    "p95_ms": 2.254,
+    "samples": 600
+  },
+  "debug_build": true,
+  "device": "Apple M3 Max",
+  "display": "offscreen",
+  "editor_build": true,
+  "emerged_enemy_bodies": 18,
+  "engine": "4.9-dev (custom_build)",
+  "engine_hash": "b606e52f048339ac7a63df9ca709ff6354c92d61",
+  "frames_above_20ms": 600,
+  "frames_over_60fps_budget": 600,
+  "live_viewports": 12,
+  "max_ms": 82.788,
+  "mean_draw_calls": 355.75,
+  "mean_ms": 29.834055,
+  "mean_process_ms": 39.3656783333332,
+  "mean_visual_update_ms": 13.9324683333333,
+  "median_ms": 29.267,
+  "models": true,
+  "mutations": [],
+  "no_life_control": false,
+  "p95_ms": 33.498,
+  "p99_ms": 36.504,
+  "quality": "full",
+  "renderer": "gl_compatibility",
+  "samples": 600,
+  "scenario": "Moving gameplay nodes, living tissue, animated cilia/granules, small photographic pond specimens and instanced suspension particles at the recorded quality level, and advected microscopy plate: 24 cells, 18 enemy bodies (6 Twinspore pairs, 3 Shellbacks, 3 Drifters), 8 recovering cells, closed 8-cell preview; 120 warmup frames; shared fluid actively simulated, 960 fine advected particles and two reaching amoebas replacing two Drifters. Copper replaces one Drifter",
+  "shared_models": [
+    "ciliate",
+    "pond_amoeba",
+    "centric",
+    "pennate",
+    "cell",
+    "twinspore",
+    "amoeba/Special"
+  ],
+  "static_node_control": false,
+  "visual_update": {
+    "max_ms": 19.276,
+    "median_ms": 13.716,
+    "p95_ms": 15.259,
+    "samples": 600
+  },
+  "water_backend": "native",
+  "water_solver_frames": {
+    "max_ms": 1.542,
+    "median_ms": 1.282,
+    "p95_ms": 1.417,
+    "samples": 200
+  },
+  "window_pixels": "(1152, 810)"
+}

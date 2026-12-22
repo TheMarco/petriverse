@@ -1,5 +1,7 @@
 shader_type canvas_item;
 render_mode unshaded;
+uniform sampler2D live_surface : source_color, filter_linear, repeat_disable;
+uniform bool projected = false;
 #include "res://shaders/pond_optics.gdshaderinc"
 uniform sampler2D tissue_texture : filter_linear_mipmap, repeat_disable;
 uniform sampler2D outline_texture : filter_linear, repeat_disable;
@@ -100,6 +102,12 @@ void fragment() {
 	vec2 flow = axis*(stream_phase-0.5)*0.07+normal*0.004*sin(q.x*0.08-t*0.61+phase);
 	vec2 alternate_flow = axis*(alternate_phase-0.5)*0.07+normal*0.004*sin(q.x*0.08-t*0.61+phase);
 	vec3 color = mix(texture(tissue_texture,material_uv-alternate_flow*stream_strength).rgb,texture(tissue_texture,material_uv-flow*stream_strength).rgb,stream_weight);
+	// The 3D cortex follows the original material coordinates while the
+	// reach and engulfing lips retain their exact simulated boundary.
+	if (projected) {
+		vec4 body = texture(live_surface,material_uv);
+		color = mix(color,body.rgb,body.a*.82);
+	}
 	// The nucleus is anatomical and stays fixed at the game's capture point.
 	float core = 1.0-smoothstep(9.0,13.0,length(p));
 	vec3 nucleus = texture(tissue_texture,NUCLEUS+p/SIZE).rgb*vec3(1.15,1.05,0.78);

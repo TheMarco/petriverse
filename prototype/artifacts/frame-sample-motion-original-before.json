@@ -1,0 +1,46 @@
+{
+  "background_specimens": 46,
+  "board_update": {
+    "max_ms": 22.38,
+    "median_ms": 12.919,
+    "p95_ms": 13.432,
+    "samples": 600
+  },
+  "device": "Apple M3 Max",
+  "display": "offscreen",
+  "emerged_enemy_bodies": 18,
+  "engine": "4.9-dev (custom_build)",
+  "engine_hash": "b606e52f048339ac7a63df9ca709ff6354c92d61",
+  "frames_above_20ms": 600,
+  "live_viewports": 0,
+  "max_ms": 128.032,
+  "mean_draw_calls": 315.0,
+  "mean_ms": 58.851145,
+  "mean_process_ms": 85.0669649999997,
+  "mean_visual_update_ms": 22.603405,
+  "median_ms": 47.428,
+  "models": false,
+  "mutations": [],
+  "no_life_control": false,
+  "p95_ms": 82.789,
+  "p99_ms": 86.383,
+  "quality": "full",
+  "renderer": "gl_compatibility",
+  "samples": 600,
+  "scenario": "Moving gameplay nodes, living tissue, animated cilia/granules, small photographic pond specimens and instanced suspension particles at the recorded quality level, and advected microscopy plate: 24 cells, 18 enemy bodies (6 Twinspore pairs, 3 Shellbacks, 3 Drifters), 8 recovering cells, closed 8-cell preview; 120 warmup frames; shared fluid actively simulated, 960 fine advected particles and two reaching amoebas replacing two Drifters. Copper replaces one Drifter",
+  "shared_models": [],
+  "static_node_control": false,
+  "visual_update": {
+    "max_ms": 68.233,
+    "median_ms": 22.293,
+    "p95_ms": 23.376,
+    "samples": 600
+  },
+  "water_solver_frames": {
+    "max_ms": 46.097,
+    "median_ms": 35.625,
+    "p95_ms": 36.953,
+    "samples": 200
+  },
+  "window_pixels": "(1152, 810)"
+}

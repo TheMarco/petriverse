@@ -27,6 +27,7 @@ var run = Run.new(true, 0, true, true)
 var journey_profile = JourneyProfile.new()
 var journey_path := "user://journey.cfg"
 var resume_data: Dictionary = {}
+var navigation = preload("res://scripts/anchor_navigation.gd").new()
 var home_pond_open := false
 var home_pond: Node2D
 var help_open := false
@@ -57,8 +58,11 @@ var developer_tools := "--dev-tools" in OS.get_cmdline_user_args()
 var click_mode := false
 var reduced_motion := false
 var high_contrast := false
+const OPTICS := {"grain":"Grain", "fringe":"Color fringe", "pulses":"Light pulses", "shake":"Camera shake", "models":"3D specimens"}
+var visual_options := {"grain":true, "fringe":true, "pulses":true, "shake":true, "models":false}
 var large_text := false
 var assisted_closure := false
+var near_misses := 0
 var deliberate_capture := false
 var capture_feedback := CaptureFeedback.new()
 var last_capture_warning := 0
@@ -69,23 +73,25 @@ var feel: Node2D
 var optics: ColorRect
 var cursor = ReticleCursor.new()
 var comparisons_open := false
+var compact_hints := false
 
 func comfort_layout() -> bool:
 	var pixels := get_window().size if is_inside_tree() else Vector2i(1280, 900)
 	return run.journey and (large_text or pixels.x < 1024 or pixels.y < 700)
 
 func dish_scale() -> float:
-	return 0.66 if comfort_layout() and run.state != Run.HOME else 1.0
+	if not comfort_layout() or run.state==Run.HOME: return 1.0
+	return .77 if compact_hints else .66
 
 func dish_offset() -> Vector2:
-	return run.board.center * (1.0 - dish_scale()) + (Vector2(0, -12) if dish_scale() < 1.0 else Vector2.ZERO)
+	return run.board.center * (1.0 - dish_scale()) + (Vector2(0, 31 if compact_hints else -12) if dish_scale() < 1.0 else Vector2.ZERO)
 
 func to_dish(point: Vector2) -> Vector2:
 	return (point - dish_offset()) / dish_scale()
 
 ## Drawing offset only. Impact shake never moves input or capture geometry.
 func view_offset() -> Vector2:
-	return dish_offset() + (feel.shake if feel != null else Vector2.ZERO)
+	return dish_offset() + (feel.shake if visual_options.shake and feel != null else Vector2.ZERO)
 var preferences_enabled := true
 var preferences_path := "user://preferences.cfg"
 var visual_quality := 2 # 0 Light, 1 Balanced, 2 Full; gameplay detail is unchanged.
@@ -175,6 +181,7 @@ func _physics_process(delta: float) -> void:
 	capture_feedback.observe(run, delta)
 
 func _process(delta: float) -> void:
+	if run.state!=Run.ACTIVE: navigation.reset()
 	if creature_cinema!=null:
 		# Manual capture/test scenes drive their own clock; films are automatic in live play.
 		if is_processing() and is_physics_processing(): creature_cinema.poll(delta)
@@ -254,11 +261,11 @@ func advance_result_reveal(delta: float) -> void:
 		result_reveal_remaining = (1.6 if run.state == Run.EVOLVE else RESULT_REVEAL_SECONDS) if run.state in [Run.EVOLVE, Run.LOSS, Run.SUCCESS] else 0.0
 	else:
 		result_reveal_remaining = maxf(0.0, result_reveal_remaining - delta)
-	if run.state == Run.EVOLVE and not round_result_showing() and run.evolution_ready() and not (journal_open or settings_open or help_open):
+	if run.state == Run.EVOLVE and not round_result_showing() and run.evolution_ready() and not (journal_open or settings_open or help_open or hud.renaming()):
 		var can_evolve: bool = not run.offered_mutations.is_empty() and run.biomass >= run.evolution_cost()
 		var repair_resting: bool = run.integrity < run.max_integrity and not run.repair_needs_deeper_wound() and run.repair_waiting()
 		var can_repair: bool = run.integrity < run.max_integrity and run.biomass >= run.repair_cost() and not repair_resting and not run.repair_needs_deeper_wound()
-		if not can_evolve and not can_repair and not repair_resting and run.choose_journey_evolution("continue"):
+		if not can_evolve and not can_repair and not repair_resting and hud.rescued_here().is_empty() and run.choose_journey_evolution("continue"):
 			result_reveal_state = run.state
 			save_journey()
 
@@ -293,6 +300,7 @@ func restart() -> void:
 		microscope.sync()
 
 func pause() -> void:
+	navigation.reset()
 	if settings_open:
 		toggle_sound_settings()
 		return
@@ -372,12 +380,17 @@ func toggle_quality() -> void:
 	visual_quality = (visual_quality + 2) % 3
 	save_preferences()
 
+func toggle_optic(key: String) -> void:
+	visual_options[key] = not visual_options[key]
+	save_preferences()
+
 func load_preferences() -> void:
 	if not preferences_enabled:
 		return
 	var config := ConfigFile.new()
 	if config.load(preferences_path) == OK:
 		reduced_motion = bool(config.get_value("comfort", "reduced_motion", false))
+		for key in OPTICS: visual_options[key] = bool(config.get_value("comfort",key,visual_options[key]))
 		high_contrast = bool(config.get_value("comfort", "high_contrast", false))
 		large_text = bool(config.get_value("comfort", "large_text", false))
 		assisted_closure = bool(config.get_value("comfort", "assisted_closure", false))
@@ -394,6 +407,7 @@ func save_preferences() -> void:
 	var config := ConfigFile.new()
 	config.load(preferences_path)
 	config.set_value("comfort", "reduced_motion", reduced_motion)
+	for key in OPTICS: config.set_value("comfort",key,visual_options[key])
 	config.set_value("comfort", "high_contrast", high_contrast)
 	config.set_value("comfort", "large_text", large_text)
 	config.set_value("comfort", "assisted_closure", assisted_closure)
@@ -440,7 +454,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			home_pond.pick(home_pond.to_local(event.position))
 			return
 		if event is InputEventKey and event.pressed and event.keycode==KEY_ESCAPE:
-			toggle_home_pond()
+			if home_pond.calm: home_pond.toggle_calm()
+			else: toggle_home_pond()
 			return
 	if evolution_reveal != null and evolution_reveal.visible:
 		if event is InputEventKey and event.pressed and not event.echo and event.keycode in [KEY_ENTER,KEY_KP_ENTER,KEY_ESCAPE]:
@@ -465,11 +480,18 @@ func _unhandled_input(event: InputEvent) -> void:
 			if event.keycode in [KEY_ESCAPE, KEY_V, KEY_SPACE]:
 				toggle_sound_settings()
 			return
+		if run.journey and navigation.handle(self,event):
+			get_viewport().set_input_as_handled()
+			return
 		match event.keycode:
 			KEY_SPACE: pause()
 			KEY_R: restart()
 			KEY_D, KEY_F3: toggle_debug()
 			KEY_C: toggle_mode()
+			KEY_B:
+				toggle_optic("models")
+				toast = "3D specimens need Balanced or Full detail" if visual_quality==0 else "3D specimens on" if visual_options.models else "Original specimens on"
+				toast_time = 2.5
 			KEY_M: toggle_motion()
 			KEY_V: toggle_sound_settings()
 			KEY_1: choose_evolution(0)
@@ -484,6 +506,8 @@ func _unhandled_input(event: InputEvent) -> void:
 				elif run.state in [Run.ACTIVE, Run.PAUSED]:
 					pause()
 			KEY_ENTER:
+				if run.state == Run.ACTIVE and run.Lesson.accept_practice(run):
+					return
 				if run.nudge.target_id>=0 and run.state==Run.ACTIVE:
 					commit_nudge(last_pointer)
 				elif run.journey and run.state in [Run.BRIEF, Run.PAUSED, Run.LOSS, Run.SUCCESS]:
@@ -494,6 +518,9 @@ func _unhandled_input(event: InputEvent) -> void:
 	if run.state != Run.ACTIVE or journal_open or help_open:
 		return
 	if event is InputEventMouse:
+		if event is InputEventMouseButton and event.pressed:
+			if navigation.nudge_armed: run.nudge.cancel()
+			navigation.reset()
 		event = event.duplicate()
 		event.position = to_dish(event.position)
 		if event is InputEventMouseMotion:
@@ -517,6 +544,13 @@ func _unhandled_input(event: InputEvent) -> void:
 						toast = "Nudge recharging · %.1fs" % run.nudge.cooldown
 						toast_time = 1.5
 					return
+				if comfort_layout() and run.board.hit_test(event.position)<0:
+					# Expand only isolated cells. Keep the normal cyst/phage priority.
+					var near: Array = []
+					for i in run.board.anchors.size():
+						if run.board.anchors[i].distance_to(event.position)<43: near.append(i)
+					if near.size()==1 and run.is_ready(near[0]):
+						event.position = run.board.anchors[near[0]]
 				if click_mode and run.selection.active:
 					run.selection.visit(run.board.hit_test(event.position))
 				else:
@@ -526,7 +560,13 @@ func _unhandled_input(event: InputEvent) -> void:
 				run.selection.drag(last_pointer, event.position)
 				run.selection.assisted_closure = assisted_closure
 				run.selection.close_near_start(event.position)
+				var missed: bool = not assisted_closure and not run.selection.closed and run.selection.can_close() and event.position.distance_to(run.board.anchors[run.selection.path[0]])<=run.board.hit_radius+12.0
 				commit_selection()
+				if missed:
+					near_misses += 1
+					if near_misses==2:
+						toast = "Just outside START · V opens Settings for closure assistance"
+						toast_time = 4.0
 	elif event is InputEventMouseMotion:
 		if run.nudge.target_id>=0:
 			run.nudge.point(event.position)
@@ -559,6 +599,7 @@ func commit_selection() -> void:
 		toast = blocked_reason if not blocked_reason.is_empty() else "Loop unfinished · return to START before releasing."
 		toast_time = 3.0
 	if result.valid:
+		near_misses = 0
 		if run.journey:
 			toast = CaptureFeedback.summary(result)
 			if toast == "Nothing captured" and not advice.is_empty():
@@ -626,6 +667,7 @@ func _draw() -> void:
 		draw_drifter(enemy, targets.has(enemy.id))
 	for i in run.cells.size():
 		draw_cell(i, legal)
+	if run.journey: navigation.draw(self,self)
 
 func draw_dish() -> void:
 	# The pond ecosystem is entirely below gameplay. Only the dish ticks live here.
@@ -660,10 +702,13 @@ func draw_selection() -> void:
 	var edge_color := Color("eaa2bf") if run.harvest != null and run.harvest_preview().poison > 0 else PEARL
 	var mother_blocked: bool = run.selection.mother_blocked()
 	if mother_blocked:
-		edge_color = WARM
+		draw_arc(run.board.center,run.board.mother_radius,0,TAU,72,Color(WARM,.9),2.2,true)
+	var rejected: int = run.selection.rejected_id
+	if rejected>=0 and not polygon.is_empty():
+		draw_dashed_line(polygon[-1],run.board.anchors[rejected],Color(WARM,.92),2.0,7.0,true)
 	for i in range(polygon.size() - 1):
 		var tint: float = LoopStrain.edge_tint(polygon[i],polygon[i+1]) if run.journey else 0.0
-		var stroke: Color = edge_color.lerp(WARM,minf(1.0,tint*1.6)) if not mother_blocked else WARM
+		var stroke: Color = edge_color.lerp(WARM,minf(1.0,tint*1.6)) if Geometry.distance_to_segment(run.board.center,polygon[i],polygon[i+1])>run.board.mother_radius else WARM
 		bond(polygon[i], polygon[i + 1], Color(stroke, 0.13), 5.0)
 		bond(polygon[i], polygon[i + 1], stroke, 1.4 + tint * 1.2)
 		if tint>0.15:
@@ -673,7 +718,7 @@ func draw_selection() -> void:
 		var close_color: Color = edge_color.lerp(WARM,minf(1.0,close_tint*1.6))
 		bond(polygon[-1], polygon[0], close_color if run.selection.closed else close_color.darkened(0.12), 1.4 + close_tint * 1.2, not run.selection.closed)
 	elif mother_blocked and Geometry.simple_polygon(polygon):
-		bond(polygon[-1], polygon[0], Color(WARM, 0.65), 1.4, true)
+		bond(polygon[-1], polygon[0], Color(WARM, 0.92), 3.0, true)
 
 func draw_cell(id: int, legal_cells: Array) -> void:
 	var cell = run.cells[id]
@@ -682,6 +727,8 @@ func draw_cell(id: int, legal_cells: Array) -> void:
 	var selected: bool = run.selection.path.has(id)
 	var legal: bool = legal_cells.has(id)
 	var ready: bool = run.is_ready(id)
+	if not ready and run.journey and not run.last_capture.get("nodes",[]).is_empty() and id==run.last_capture.nodes[0] and cell.remaining>0.0:
+		draw_arc(p,28,-PI/2,-PI/2+TAU*cell.progress(),36,PEARL,2.2,true)
 	if not ready:
 		# Recovery is the gather/digest/return motion, not a countdown ring.
 		# A still dormancy mark remains available in reduced-motion mode.
@@ -716,7 +763,7 @@ func start_radius() -> float:
 	return run.board.hit_radius + 12.0 if assisted_closure else 35.0
 
 func start_caption() -> String:
-	return "RELEASE" if run.selection.closed and not click_mode else "ENTER" if run.selection.closed else "CLOSE HERE" if run.selection.can_close() else "START"
+	return "RELEASE" if run.selection.closed and not click_mode and navigation.focus_id<0 else "ENTER" if run.selection.closed else "CLOSE HERE" if run.selection.can_close() else "START"
 
 func draw_mother() -> void:
 	var p: Vector2 = run.board.center
@@ -759,7 +806,12 @@ func draw_nucleus(enemy: RefCounted, p: Vector2, targeted: bool) -> void:
 		draw_line(p + Vector2(-3, -3), p + Vector2(3, 3), color, 1.3, true)
 		draw_line(p + Vector2(3, -3), p + Vector2(-3, 3), color, 1.3, true)
 	if high_contrast:
-		draw_circle(p, 8.0, Color("ffe1ab"), false, 1.6, true)
+		var contour := PackedVector2Array()
+		var lobes: int = {"food":5,"cyst":8,"spore":0,"twinspore":2,"conjoined":2}.get(enemy.kind,0)
+		for i in 49:
+			var a := TAU*i/48.0
+			contour.append(p+Vector2.from_angle(a)*(9.0+sin(a*lobes)*(3 if enemy.kind=="cyst" else 1.8)))
+		draw_polyline(contour,Color("ffe1ab"),1.7,true)
 	if targeted:
 		var marker := WARM if enemy.kind == "shellback" and enemy.health > Run.Mutations.damage(run.mutations, run.selection.path.size()) else PEARL
 		if enemy.kind == "cyst":
@@ -786,12 +838,13 @@ func save_journey() -> void:
 		autosave_elapsed = 0.0
 
 func reset_presentation() -> void:
+	near_misses = 0
 	comparisons_open = false
 	capture_feedback.clear()
 	home_pond_open = false
 	microscope.finish_growth()
 	if evolution_reveal != null:
-		evolution_reveal.visible = false
+		evolution_reveal.dismiss()
 	settings_open = false
 	journal_open = false
 	help_open = false
@@ -824,13 +877,22 @@ func reset_presentation() -> void:
 	microscope.invaders.clear()
 	microscope.sync()
 
-func new_journey(id: String) -> void:
+func replay_current() -> void:
+	if run.state!=Run.SUCCESS or run.route_plan.is_empty(): return
+	var recipe: Array = run.route_plan.duplicate(true)
+	var roster: Array = run.expedition_roster.duplicate(true)
+	var prior: int = run.fixed_seed
+	run.fixed_seed = run.run_seed
+	new_journey(run.colony_id,recipe,roster)
+	run.fixed_seed = prior
+
+func new_journey(id: String, recipe: Array = [], roster: Array = []) -> void:
 	if not journey_profile.unlocked(id):
 		return
 	run.colony_id = id
 	run.long_journey = true
 	run.discovery_history = journey_profile.discovered.duplicate()
-	run.restart()
+	run.restart(recipe,roster)
 	if id == "wanderer":
 		run.Lesson.begin(run)
 	hud.advanced_open = false
@@ -899,6 +961,8 @@ func return_home() -> void:
 func toggle_journal() -> void:
 	journal_open = not journal_open
 	if journal_open:
+		hud.journal_filter = 0
+		hud.journal_page = 0
 		resume_after_journal = run.state == Run.ACTIVE
 		if resume_after_journal:
 			run.toggle_pause()

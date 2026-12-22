@@ -1,10 +1,12 @@
 # Petriverse
 
-[![Petriverse title screen](trailer/petriverse-0.2.3/poster.jpg)](trailer/Petriverse-trailer-0.2.3.mp4)
+[![Rescuing a pearl in Petriverse](docs/petriverse-review/Rescue.jpg)](docs/petriverse-review/Petriverse.mp4)
 
 A living strategy game in a drop of water. You guide a microscopic colony through three petri dishes by drawing membranes between its cells: enclose food to feed, enclose threats to stop them, and keep the mother cell alive long enough to evolve.
 
-Version 0.3.0. Single player, mouse driven, built with Godot 4.7 for macOS, Windows and Linux. [Watch the 90-second trailer](trailer/Petriverse-trailer-0.2.3.mp4) (recorded with 0.2.3).
+Single player with mouse and keyboard controls. Built with Godot 4.7 for macOS, Windows and Linux. Version 0.4.0 adds optional animated 3D specimens, keyboard play and new journey encounters.
+
+[Watch eight creatures move](docs/petriverse-review/Motion-studies.mp4) · [Browse all 50 Blender rigs](docs/petriverse-review/rigs/index.html) · [Follow a rescue](docs/petriverse-review/Petriverse.mp4) · [Compare the artwork](docs/petriverse-review/index.html#now) · [Read the build notes](docs/petriverse-review/implementation.md)
 
 The game was developed under the working title Microverse, which still appears in some file names. The Godot project lives in `prototype/`.
 
@@ -17,10 +19,10 @@ A journey is fifteen encounters across three dishes, and each dish ends with a b
 | Dish | What changes | Boss |
 | --- | --- | --- |
 | Stillwater | Quiet water and an open layout, where the lessons happen | Bellwether inhales food and poison alike and can only be struck during its 16-second exhale |
-| Glassgarden | A narrower colony and a tide that reverses every 18 seconds | Glass Regent hides behind pairs of linked shield organisms that must be captured together |
+| Glassgarden | A narrower colony and a tide that reverses every 18 seconds | Glass Regent hides behind linked shields. Break both within 18 seconds, then strike before the shell closes |
 | Blue Deep | A wider colony, a slowly turning current and linked predators | Conjoined has two drifting hearts that must be caught in a single loop |
 
-Twelve authored encounters teach and test each mechanic. Three seeded special visits vary the objectives, creature mix, arrival directions and ecological events, so each journey takes a different route. Between them the dish fills with food thieves, cell-blocking parasites, hunters that divide in two, amoebas that swallow your cells, and bacteriophages you can steer onto copper bacteria. After the first two encounters, most stops let you choose a habitat: food-rich water with the usual hunters, or a sheltered route with smaller blooms, fewer hunters and a guaranteed rare visitor.
+Twelve authored encounters teach and test each mechanic. Three special visits teach the silver helpers, offer a choice of currents, and ask you to protect a moving brood. The seed determines the other creatures, arrival directions and events. Between them the dish fills with food thieves, cell-blocking parasites, hunters that divide in two, amoebas that swallow your cells, and bacteriophages you can steer onto copper bacteria. After the first two encounters, most stops let you choose a habitat: food-rich water with the usual hunters, or a sheltered route with smaller blooms, fewer hunters and a guaranteed rare visitor.
 
 Clean captures made within three seconds of each other build a flow bonus, and finishing an encounter early converts the spare seconds into score; neither changes food, health or timing. Food carries over between encounters and pays for evolution. There are twelve mutations and room for six per colony, built around fast small meals, wide feasts, feeding on captured threats, filtering poison or regrowing organelles. The mother grows from three to seven organelles over the journey, and her body changes with her first major mutation. The Wanderer colony is available from the start; clearing Stillwater unlocks the Weaver and clearing Glassgarden unlocks the Symbiont.
 
@@ -49,6 +51,8 @@ godot --path prototype
 
 You can also open `prototype/project.godot` in the Godot editor and press F5. On macOS, double-clicking `prototype/Launch.command` starts the game with `godot` from your PATH or with `/Applications/Godot.app`.
 
+The [water simulation](native/water/README.md) uses a bundled C++ extension on macOS. The GDScript solver runs automatically when the extension is unavailable. Both use the same saved water fields.
+
 Choose **New journey** on the title screen. The first encounter is a guided lesson, and **H** shows the loop gesture, an organism key and the current objectives at any time.
 
 | Action | Control |
@@ -59,22 +63,31 @@ Choose **New journey** on the title screen. The first encounter is a guided less
 | Cancel | Right-click, Escape, or release an open path |
 | Nudge a cyst or phage cluster | Drag it toward clear water and release (six-second cooldown) |
 | Choose an evolution | Click a card or press 1, 2 or 3 |
+| Move between cells | Arrow keys. G finds the next numbered cell during the lesson |
+| Draw with the keyboard | Enter selects each cell. Return to the start and press Enter again to commit. Backspace undoes |
+| Nudge with the keyboard | N chooses a target. Aim with the arrows and press Enter |
+| Switch 3D specimens in the dish | B on Balanced or Full detail |
 | Pause | Space |
 | How to play | H |
 | Field Journal | J |
+| Cycle through actions while inspecting a 3D specimen | A |
 | Settings | V |
 | Switch to click input | C |
 | Reduced motion | M |
 | Full screen | F11 or Alt+Enter |
 | Retry a failed encounter | R |
 
-Settings cover music and effect volume, input mode, closure assistance, slower closed loops, motion, markers, text size, visual detail and full screen; hover any option for a short explanation. Losing window focus pauses the game.
+Open any of the 44 creature films in the Journal and choose **Inspect specimen**. Mother is available through **Inspect Mother** after an evolution. Drag or use the arrow keys to turn it. On Balanced or Full, press **A** to cycle through its actions. Reduced motion shows a single pose for each action. Light detail shows a still portrait. In the dish, the original artwork is selected by default. Press **B** to switch on live models.
+
+Settings include separate music, effects and narration volumes, closure assistance, slower closed loops, reduced motion, high contrast markers and independent optical effects. In the larger-text layout, **Enlarge dish** trades the longer hints for more room to play. Losing window focus pauses the game.
+
+The home pond remembers names, favorites and rescue loops. Select a resident and choose **Save postcard** to save a PNG locally. The Experiments menu also includes an offline weekly challenge. Collect eight food in 45 seconds without taking poison. Its layout changes on Mondays at 00:00 UTC.
 
 Saves, unlocks and preferences are stored in Godot's user data folder, in `Godot/app_userdata/MICROVERSE` under `~/Library/Application Support` on macOS or `%APPDATA%` on Windows, and in `~/.local/share/godot/app_userdata/MICROVERSE` on Linux.
 
 ## Building releases
 
-`prototype/export_presets.cfg` has `macOS`, `Windows` and `Linux` presets that write to `dist/0.3.0/`. Install the Godot 4.7.2 export templates, then run:
+`prototype/export_presets.cfg` has `macOS`, `Windows` and `Linux` presets that write to `dist/0.4.0/`. Install the Godot 4.7.2 export templates, then run:
 
 ```sh
 godot --headless --path prototype --export-release macOS
@@ -82,7 +95,7 @@ godot --headless --path prototype --export-release Windows
 godot --headless --path prototype --export-release Linux
 ```
 
-The macOS preset signs with a Developer ID identity from the Keychain; change its signing options to export without one. Build archives are not tracked in Git. [dist/README.md](dist/README.md) has the 0.3.0 release notes and verification summary, and [dist/SHA256SUMS.txt](dist/SHA256SUMS.txt) has the archive checksums.
+The macOS preset signs with a Developer ID identity from the Keychain; change its signing options to export without one. Build archives are not tracked in Git. [dist/README.md](dist/README.md) has the 0.4.0 release notes and verification summary, and [dist/SHA256SUMS.txt](dist/SHA256SUMS.txt) has the archive checksums.
 
 ## Development
 

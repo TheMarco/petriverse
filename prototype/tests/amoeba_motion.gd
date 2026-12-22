@@ -29,6 +29,7 @@ func setup() -> void:
 	game.save_records = false
 	game.preferences_enabled = false
 	game.audio_enabled = false
+	game.visual_options.models = "--models" in OS.get_cmdline_user_args()
 	root.add_child(game)
 	game.set_process(false)
 	game.set_physics_process(false)
@@ -47,6 +48,9 @@ func setup() -> void:
 	body.nucleus = body.destination-Vector2(28,0)
 	body.search_after = 5.0
 	victim = body.target_node
+	# This fixture drives the simulation manually. Populate the active HUD
+	# before its first redraw after replacing the home screen.
+	game._process(0.0)
 	if DisplayServer.get_name()!="headless": RenderingServer.render_loop_enabled = false
 
 func _process(_delta: float) -> bool:
@@ -65,6 +69,8 @@ func _process(_delta: float) -> bool:
 		180:
 			var view: Node2D = game.microscope.enemies[body.id]
 			expect(view.skin.material.get_shader_parameter("extension")>0.0,"Reaching pseudopods have a continuous textured membrane")
+			if game.visual_options.models and DisplayServer.get_name()!="headless":
+				expect(view.skin.material.get_shader_parameter("projected"),"The reaching amoeba uses its live 3D view")
 			expect(game.microscope.cells[victim].visible,"Prey stays visible at its original location until engulfed")
 		360:
 			var view: Node2D = game.microscope.enemies[body.id]
@@ -73,12 +79,14 @@ func _process(_delta: float) -> bool:
 			expect(view.captive.material.get_shader_parameter("invading_depth")==1.0,"Host cytoplasm refracts over the swallowed cell")
 			var pose: Transform2D = view.captive.transform
 			var motes: Array = game.microscope.water_tracers.motes.duplicate(true)
+			var ages: Vector3 = game.microscope.water_tracers.group_age
 			var shader_clock: float = view.skin.material.get_shader_parameter("clock")
 			game.pause()
 			game.run.step(2.0)
 			game._process(2.0)
 			expect(view.captive.transform==pose and view.skin.material.get_shader_parameter("clock")==shader_clock,"Pause freezes amoeba and its captive")
 			expect(game.microscope.water_tracers.motes==motes,"Pause freezes every fine fluid particle")
+			expect(game.microscope.water_tracers.group_age==ages,"Pause also freezes motion between fluid samples")
 			game.pause()
 			game.toggle_motion()
 			game._process(0.0)

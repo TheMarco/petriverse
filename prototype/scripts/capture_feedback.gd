@@ -27,6 +27,8 @@ func observe(run: RefCounted, delta: float) -> void:
 	previous_poison = poison
 
 static func summary(meal: Dictionary) -> String:
+	if meal.get("practice", false) and meal.get("raw_food", 0) > 0:
+		return "Practice · already banked"
 	var parts: Array[String] = []
 	if meal.get("food", 0) > 0: parts.append("+%d food" % meal.food)
 	if meal.get("boss_layers", 0) > 0: parts.append("Boss hit · −3 charge")
@@ -35,7 +37,8 @@ static func summary(meal: Dictionary) -> String:
 	if meal.get("cells_rescued", 0) > 0: parts.append("Blue cell freed")
 	if meal.get("purified", 0) > 0: parts.append("%d cysts neutralized" % meal.purified)
 	if meal.get("threats", 0) > 0: parts.append("%d threats removed" % meal.threats)
-	if meal.get("armor_hits", 0) > 0: parts.append("Armor cracked")
+	if meal.get("armor_hits", 0) > 0: parts.append("Armor cracked" if meal.has("valid") else "Cracks armor · one more hit")
+	if meal.get("frenzy",false): parts.append("START stays ready")
 	if parts.is_empty(): parts.append("Nothing captured")
 	return " · ".join(parts)
 

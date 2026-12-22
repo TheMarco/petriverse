@@ -74,6 +74,7 @@ var biomass := 0
 var total_food := 0
 var total_rescued := 0
 var rescued_specimens: Array = []
+var replaying_recipe := false
 var mastery_awards: Array = []
 var habitat_choice := "bloom"
 var habitat_confirmed := false
@@ -111,7 +112,7 @@ func _init(campaign: bool = true, seed_value: int = 0, risky_harvest: bool = fal
 	fixed_seed = seed_value
 	restart()
 
-func restart() -> void:
+func restart(recipe: Array = [], roster: Array = []) -> void:
 	amoebas.reset()
 	phages = Phages.new()
 	water_positions.clear()
@@ -123,6 +124,7 @@ func restart() -> void:
 	total_food = 0
 	total_rescued = 0
 	rescued_specimens.clear()
+	replaying_recipe = false
 	mastery_awards.clear()
 	habitat_history.clear()
 	completed_dishes = 0
@@ -155,6 +157,10 @@ func restart() -> void:
 	route_position = 0
 	route_plan = JourneyRoute.make(run_seed) if journey and long_journey else []
 	expedition_roster = preload("res://scripts/expedition_creatures.gd").plan(run_seed,route_plan,discovery_history)
+	if journey and not recipe.is_empty():
+		route_plan = recipe
+		expedition_roster = roster
+		replaying_recipe = true
 	mother_damage = MotherDamage.new()
 	max_integrity = 3 if journey else 5
 	mother_damage.set_capacity(max_integrity)
@@ -474,6 +480,8 @@ func resolve_contacts() -> void:
 					if site.distance_squared_to(board.center) < contact.distance_squared_to(board.center):
 						contact = site
 				mother_damage.record(id, contact, board.center, enemy.kind, sites, enemy.health, enemy.form)
+				if journey and not harvest.last_loop.is_empty():
+					harvest.last_loop["danger"] = contact
 				damaging += 1
 				break
 	last_contacts = contacts
@@ -623,7 +631,7 @@ func finish_journey_stage() -> void:
 	# A swift finish converts unused time into score (two points per second).
 	var swift := 0
 	if stage_index > 0 and harvest != null and harvest.spec.mode != "boss":
-		swift = int(maxf(0.0, harvest.deadline() - stage_elapsed)) * 2
+		swift = int(maxf(0.0, float(harvest.spec.get("par",harvest.deadline())) - stage_elapsed)) * 2
 	score += swift
 	stage_bonus = {"health": integrity * 50, "swift": swift, "flow": harvest.best_flow if harvest != null and harvest.get("best_flow") != null else 0}
 	if stage_index % 4 == 3:
@@ -636,11 +644,23 @@ func finish_journey_stage() -> void:
 	else:
 		state = EVOLVE
 		offered_mutations = Mutations.journey_offers(mutations, rng, stage_index >= 2)
-		if not route_plan.is_empty() and (harvest.spec.get("generated",false) or mutations.size()>=JourneyRoute.MAX_TRAITS):
+		if not route_plan.is_empty() and (harvest.spec.get("generated",false) or (mutations.size()>=JourneyRoute.MAX_TRAITS and not can_exchange())):
 			offered_mutations.clear()
 	journey_serial += 1
 
+func can_exchange() -> bool:
+	return journey and state==EVOLVE and stage_index==7 and mutations.size()==JourneyRoute.MAX_TRAITS and harvest.spec.get("revision",0)>=2
+
+func repair_preview() -> String:
+	var organs: Array[String] = []
+	for i in mother_damage.active_indices():
+		if mother_damage.lost[i]:
+			organs.append(str(growth_roles.get(i,"core")).capitalize())
+			if organs.size()==2: break
+	return " + ".join(organs)
+
 func evolution_cost() -> int:
+	if can_exchange(): return 0
 	return mini(24,6+2*mutations.size())
 
 func repair_cost() -> int:
@@ -667,6 +687,11 @@ func choose_journey_evolution(id: String) -> bool:
 		biomass -= repair_cost()
 		heal(2)
 		last_repair_encounter = encounter_index()
+	elif id!="continue" and can_exchange():
+		if not offered_mutations.has(id) or mutations.has(id) or Mutations.definition(id).is_empty():
+			return false
+		mutations[-1] = id
+		selection.max_vertices = Mutations.maximum(mutations)
 	elif id != "continue":
 		var price := evolution_cost()
 		if biomass < price or not offered_mutations.has(id) or not add_mutation(id):

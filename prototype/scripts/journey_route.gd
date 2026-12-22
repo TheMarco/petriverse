@@ -2,6 +2,7 @@ extends RefCounted
 ## Seeded compositions around authored teaching beats. Stored in full in saves,
 ## so a balance/content update never rerolls a journey already in progress.
 const Plan = preload("res://scripts/journey_plan.gd")
+const REVISION := 2
 const EXTRA := {2:1,5:1,8:1}
 const TOTAL := 15
 const LEGACY_TOTAL := 30
@@ -37,6 +38,7 @@ static func make(seed_value: int) -> Array:
 	for stage in 12:
 		var authored: Dictionary = Plan.stage(stage)
 		authored.stage = stage
+		authored.revision = REVISION
 		authored.generated = false
 		result.append(authored)
 		previous = authored.mode
@@ -47,6 +49,7 @@ static func make(seed_value: int) -> Array:
 			if stage>=4: pool.append("purify")
 			if stage>=5: pool.append("sectors")
 			pool.erase(previous)
+			pool.erase(Plan.stage(stage+1).mode)
 			var mode: String = pool[rng.randi_range(0,pool.size()-1)]
 			if stage==2 and _visit==0: mode = "feed"
 			previous = mode
@@ -55,6 +58,7 @@ static func make(seed_value: int) -> Array:
 			if stage>=6: families.append("divider")
 			if stage>=5: families.append("amoeba")
 			var family: String = families[rng.randi_range(0,families.size()-1)]
+			if families.size()>1: families.erase(family)
 			var companion: String = families[rng.randi_range(0,families.size()-1)]
 			var title_pool: Array = NAMES[mode].filter(func(n): return not names_used.has(n))
 			if title_pool.is_empty(): title_pool = NAMES[mode].duplicate()
@@ -64,7 +68,7 @@ static func make(seed_value: int) -> Array:
 			if stage>=5: event_pool.append("hatching")
 			if stage>=8: event_pool.append("traveller")
 			var target: int = {"feed":0,"rescue":3+int(biome==2),"defend":3+biome,"purify":4+biome,"sectors":4}[mode]
-			result.append({"stage":stage,"generated":true,"name":title,"mode":mode,
+			result.append({"stage":stage,"revision":REVISION,"par":180 if biome<2 else 210,"generated":true,"name":title,"mode":mode,
 				"food":(24 if mode=="feed" else 18)+biome*4+rng.randi_range(0,2)*2,
 				"target":target,"duration":330.0+biome*30.0,"threats":4+biome,
 				"featured":family,"families":[family,companion],
@@ -76,6 +80,11 @@ static func make(seed_value: int) -> Array:
 		if spec.stage==2 and spec.generated:
 			spec.merge({"name":"Small allies","mode":"feed","food":20,"target":0,"featured":"bacterium","families":["bacterium"],"phage_lesson":true,"lesson":"Silver phages are helpers. Drag their cluster toward the copper bacterium. It ruptures after 9 seconds and releases stolen food. You can also capture the bacterium yourself."},true)
 			break
+	# Keep the seed's hunter, visitor and event, with one distinct decision per water.
+	result[7].merge({"current_fork":true, "name":"Fork in the reeds",
+		"lesson":"Nine greens ride the channel or turn in three sheltered eddies. "+DETAILS[result[7].mode]},true)
+	result[11].merge({"escort":true,"mode":"rescue","target":2,"food":14,"name":"Safe passage",
+		"lesson":"Keep two of the three young safe. At least one must swim to the far shore. Loop the others or protect them along the arc."},true)
 	return result
 
 static func valid(route: Array) -> bool:

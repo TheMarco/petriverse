@@ -7,7 +7,7 @@ const CYAN := UI.ACCENT
 const Mutations = preload("res://scripts/mutations.gd")
 const Plan = preload("res://scripts/run_plan.gd")
 const MutationCard = preload("res://scripts/mutation_card.gd")
-const SETTINGS := Rect2(230, 150, 820, 600)
+const SETTINGS := Rect2(230, 105, 820, 690)
 ## Tooltips appear after a short rest on a control and wrap to this width.
 const TIP_DELAY := 0.45
 const TIP_WIDTH := 300.0
@@ -26,6 +26,8 @@ var sound_close: Button
 var mute_button: Button
 var music_slider: HSlider
 var effects_slider: HSlider
+var voice_slider: HSlider
+var optic_buttons := []
 var cards: Array[Button] = []
 var comfort_motion_button: Button
 var contrast_button: Button
@@ -115,6 +117,10 @@ func _ready() -> void:
 	tip(assist_button, "Closes a valid loop when you release just outside its starting cell.")
 	tip(slow_button, "The dish runs at 35% speed while you hold a closed loop, so you can read its preview.")
 	tip(quality_button, "Lowers lens and water effects for slower computers. Gameplay is unchanged.")
+	for key in game.OPTICS:
+		optic_buttons.append(button("On",Vector2.ZERO,Vector2(150,36),game.toggle_optic.bind(key)))
+	tip(optic_buttons[-1],"Show 3D creatures in the dish and Journal films. Choose Balanced or Full detail. Press B to switch during play.")
+	voice_slider = volume_slider(Vector2(560,0),game.soundscape.narration_volume,game.soundscape.set_narration_volume)
 	music_slider = volume_slider(Vector2(560, 0), game.soundscape.music_volume, game.soundscape.set_music_volume)
 	effects_slider = volume_slider(Vector2(560, 0), game.soundscape.effects_volume, game.soundscape.set_effects_volume)
 	for i in 3:
@@ -229,7 +235,7 @@ func volume_slider(at: Vector2, value: float, action: Callable) -> HSlider:
 	slider.step = 0.01
 	slider.value = value
 	slider.focus_mode = Control.FOCUS_ALL
-	slider.accessibility_name = "Music volume" if action.get_method() == "set_music_volume" else "Living sounds volume"
+	slider.accessibility_name = "Music volume" if action.get_method() == "set_music_volume" else "Narration volume" if action.get_method()=="set_narration_volume" else "Living sounds volume"
 	slider.value_changed.connect(action)
 	slider.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	UI.style_slider(slider)
@@ -302,8 +308,8 @@ func refresh() -> void:
 
 ## Two columns of grouped rows: [group, caption, key].
 const SETTING_COLUMNS := [
-	[["Sound", "Music", ""], ["", "Living sounds", ""], ["", "All sound", ""], ["Play", "Input", "C"], ["", "Closure assistance", ""], ["", "Slow closed loops", ""]],
-	[["Display", "Motion", "M"], ["", "Markers", ""], ["", "Text size", ""], ["", "Visual detail", ""], ["", "Full screen", "F11"]],
+	[["Sound", "Music", ""], ["", "Living sounds", ""], ["", "Narration", ""], ["", "All sound", ""], ["Play", "Input", "C"], ["", "Closure assistance", ""], ["", "Slow closed loops", ""], ["", "3D specimens", "B"]],
+	[["Display", "Motion", "M"], ["", "Markers", ""], ["", "Text size", ""], ["", "Visual detail", ""], ["", "Full screen", "F11"], ["", "Grain", ""], ["", "Color fringe", ""], ["", "Light pulses", ""], ["", "Camera shake", ""]],
 ]
 const SETTING_COLUMN_WIDTH := 340.0
 
@@ -326,17 +332,19 @@ func setting_layout(column: int) -> Array:
 	return result
 
 func setting_controls() -> Array:
-	return [[music_slider, effects_slider, mute_button, mode_button, assist_button, slow_button], [comfort_motion_button, contrast_button, text_button, quality_button, fullscreen_button]]
+	return [[music_slider, effects_slider, voice_slider, mute_button, mode_button, assist_button, slow_button, optic_buttons[-1]], [comfort_motion_button, contrast_button, text_button, quality_button, fullscreen_button]+optic_buttons.slice(0,4)]
 
 ## Every comfort option lives in one dialog; gameplay screens stay uncluttered.
 func refresh_settings() -> void:
 	var open: bool = game.settings_open
-	for control in [sound_close, mute_button, music_slider, effects_slider, comfort_motion_button, contrast_button, text_button, quality_button, assist_button, slow_button, fullscreen_button]:
+	for control in optic_buttons+[sound_close, voice_slider, mute_button, music_slider, effects_slider, comfort_motion_button, contrast_button, text_button, quality_button, assist_button, slow_button, fullscreen_button]:
 		control.visible = open
 	if not open:
 		return
 	mode_button.visible = true
 	var values := {mute_button: "Muted" if game.soundscape.muted else "On", mode_button: "Clicks" if game.click_mode else "Drag", assist_button: "On" if game.assisted_closure else "Off", slow_button: "On" if game.deliberate_capture else "Off", comfort_motion_button: "Reduced" if game.reduced_motion else "Full", contrast_button: "High contrast" if game.high_contrast else "Standard", text_button: "Larger" if game.large_text else "Standard", quality_button: ["Light", "Balanced", "Full"][game.visual_quality], fullscreen_button: "On" if game.fullscreen else "Off"}
+	for i in optic_buttons.size():
+		values[optic_buttons[i]] = "On" if game.visual_options[game.OPTICS.keys()[i]] else "Off"
 	for column in 2:
 		var layout := setting_layout(column)
 		var right := setting_x(column) + SETTING_COLUMN_WIDTH
@@ -548,6 +556,7 @@ func draw_sound_settings() -> void:
 	var edge := setting_x(0) + SETTING_COLUMN_WIDTH
 	right_at("%d%%" % roundi(game.soundscape.music_volume * 100.0), Vector2(edge, sound[0].center + 5.0), 13, MUTED)
 	right_at("%d%%" % roundi(game.soundscape.effects_volume * 100.0), Vector2(edge, sound[1].center + 5.0), 13, MUTED)
+	right_at("%d%%" % roundi(game.soundscape.narration_volume*100),Vector2(edge,sound[2].center+5),13,MUTED)
 
 func draw_harvest() -> void:
 	var run = game.run

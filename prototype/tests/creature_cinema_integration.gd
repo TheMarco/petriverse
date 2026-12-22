@@ -98,9 +98,24 @@ func exercise() -> void:
 	cinema._notification(NOTIFICATION_APPLICATION_FOCUS_IN)
 	expect(not cinema.focus_paused and not cinema.voice.stream_paused,"Returning restores playback")
 	cinema.dismiss()
+	expect(game.journey_profile.skipped_species.has("amoeba") and not game.journey_profile.watched_species.has("amoeba"),"Skipped films remain unwatched")
+	expect(cinema.present("regent",true),"Open the Regent film")
+	cinema.inspect()
+	expect(cinema.portrait.visible and cinema.portrait.texture!=null and cinema.playback_paused,"Inspecting the rendered Regent holds the film")
+	cinema.inspect()
+	cinema.toggle_captions()
+	expect(cinema.subtitle.text.split(" ").size()<=9 and not cinema.playback_paused,"Phrase captions resume with the live demonstration")
+	cinema.film.elapsed = cinema.finish_at
+	cinema.dismiss()
+	expect(game.journey_profile.watched_species.has("regent"),"Completing the film records it separately")
 	var report := {"checks":checks,"failures":failures}
 	FileAccess.open("res://artifacts/creature-cinema-integration-report.json",FileAccess.WRITE).store_string(JSON.stringify(report,"\t"))
 	print("CREATURE CINEMA INTEGRATION: ",JSON.stringify(report))
+	# The dummy audio thread must drain its Ogg playbacks between scene
+	# teardown and engine shutdown, even on a muted integration run.
+	game.soundscape.muted = true
+	game.soundscape.sync(game.run,0.0)
 	game.queue_free()
-	await create_timer(0.2).timeout
+	await process_frame
+	await create_timer(0.5).timeout
 	quit(0 if failures.is_empty() else 1)

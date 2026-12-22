@@ -8,6 +8,9 @@ var microscope: Node2D
 var visual_time := 0.0
 var reduced_motion := false
 var visual_quality := 2
+# The demonstration follows the selected art setting. Its close camera
+# requests increased mesh resolution independently of the paused dish.
+var visual_options := {"models":false}
 var render_enabled := true
 var home_pond = null
 var home_pond_open := false

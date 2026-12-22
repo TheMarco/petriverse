@@ -107,6 +107,7 @@ static func synergy_for(owned: Array, offered: String) -> String:
 static func compare(run: RefCounted, offered: String) -> Dictionary:
 	var owned: Array = (run.get("mutations") as Array).duplicate()
 	var after_traits := owned.duplicate()
+	if run.has_method("can_exchange") and run.can_exchange(): after_traits.pop_back()
 	if not after_traits.has(offered):
 		after_traits.append(offered)
 	var feeder := 0

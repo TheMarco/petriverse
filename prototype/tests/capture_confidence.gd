@@ -31,6 +31,12 @@ func exercise() -> void:
 	run.enemies.append(cyst)
 	game.capture_feedback.observe(run, 0.0)
 	expect(game.capture_feedback.warning_serial == 1 and game.capture_feedback.warning_remaining > 0, "Poison entering an unchanged loop creates a new warning")
+	game._process(0.0)
+	expect(game.hud.selection_view.targets.has(999) and game.hud.selection_view.warning,"A new target under a still pointer updates the whole presentation")
+	game.large_text = true
+	game._process(0.0)
+	expect(game.readable_ui.instruction.text==game.hud.selection_view.guide.title and game.hud.selection_view.guide.urgent,"Both layouts give the new poison the same priority")
+	game.large_text = false
 	game.capture_feedback.observe(run, 0.1)
 	expect(game.capture_feedback.warning_serial == 1, "Persistent poison does not retrigger sound every frame")
 	expect(Feedback.health_text(game.capture_feedback.outcome,run.integrity).contains("2 remaining"), "Preview explains health after release")
@@ -81,6 +87,21 @@ func exercise() -> void:
 	game._process(0.0)
 	await process_frame
 	expect(game.readable_ui.controls.all(func(c): return c.focus_mode==Control.FOCUS_ALL), "Comfort controls support keyboard focus")
+	var check := Run.new(true, 87, true, true)
+	check.stage_index = 4
+	check.start_stage()
+	check.begin_encounter()
+	check.enemies.clear()
+	var shell = check.Drifter.new(600, (check.board.anchors[0]+check.board.anchors[8]+check.board.anchors[9])/3, 0, "shellback")
+	check.enemies.append(shell)
+	for hit in 2:
+		check.selection.start(check.board.anchors[0])
+		for id in [8,9,0]: check.selection.visit(id)
+		var prediction: Dictionary = check.harvest_preview()
+		var actual: Dictionary = check.release()
+		expect(prediction.armor_hits == actual.armor_hits and prediction.threats == actual.threats and Feedback.summary(prediction) != "Nothing captured", "Shellback preview matches hit %d" % (hit+1))
+		check.step_recovery(6)
+	check.dispose()
 	game.queue_free()
 	await process_frame
 	print("CAPTURE CONFIDENCE: %d checks; %d failures" % [checks,failures.size()])

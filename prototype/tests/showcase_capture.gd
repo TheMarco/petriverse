@@ -4,6 +4,7 @@ extends SceneTree
 ## Uses temporary save files; never reads or writes the player's journey.
 const Main = preload("res://scripts/main.gd")
 const Run = preload("res://scripts/run_controller.gd")
+const Plan = preload("res://scripts/journey_plan.gd")
 var game: Node2D
 var out := "res://artifacts/showcase"
 var shots := 0
@@ -15,6 +16,14 @@ func _initialize() -> void:
 	DirAccess.make_dir_recursive_absolute(out if out.is_absolute_path() else ProjectSettings.globalize_path(out))
 	call_deferred("exercise")
 
+func fail(msg: String) -> void:
+	push_error("SHOWCASE_ASSUMPTION_FAILED: " + msg)
+	quit(1)
+
+func check(cond: bool, msg: String) -> void:
+	if not cond:
+		fail(msg)
+
 func advance(seconds: float, steps: int = 0) -> void:
 	# Real frames, so shaders, tweens and presentation clocks all move.
 	var count := steps if steps > 0 else maxi(1, int(seconds * 30.0))
@@ -23,19 +32,26 @@ func advance(seconds: float, steps: int = 0) -> void:
 			game.run.step(seconds / count)
 		game._process(seconds / count)
 		# Explicit drawing keeps captures reliable when the window is covered.
-		RenderingServer.force_draw(false)
-		await process_frame
+		if i==count-1 or i%9==8:
+			RenderingServer.force_draw(false)
+			await process_frame
 
-func capture(name: String) -> void:
-	# Real frames only: a zero-length refresh would finish every entrance.
+func photograph() -> Image:
+	# The simulation is stepped by the fixture. Let the renderer submit a full
+	# frame, including live specimen subviewports, before GPU readback.
 	await process_frame
-	RenderingServer.force_draw(false)
-	await process_frame
-	RenderingServer.force_draw(false)
+	RenderingServer.render_loop_enabled = true
+	await RenderingServer.frame_post_draw
+	RenderingServer.render_loop_enabled = false
+	return game.get_viewport().get_texture().get_image()
+
+func capture(name: String) -> Image:
+	var photo := await photograph()
 	var path := out.path_join("%02d-%s.png" % [shots, name])
 	shots += 1
-	root.get_texture().get_image().save_png(path)
+	check(photo.save_png(path)==OK,"Cannot save "+path)
 	print("SHOT ", path)
+	return photo
 
 func mouse(at: Vector2, pressed: bool) -> void:
 	var event := InputEventMouseButton.new()
@@ -66,6 +82,52 @@ func quick_capture(run: RefCounted, used: Array) -> void:
 			run.selection.visit(triangle[0])
 			run.release()
 			return
+
+## Real loop around a world point using nearby ready anchors.
+func capture_point(run: RefCounted, at: Vector2) -> bool:
+	var best: Array = []
+	var best_d := 1e20
+	for triangle in run.board.triangles:
+		if not triangle.all(func(id): return run.is_ready(id)):
+			continue
+		var center: Vector2 = (run.board.anchors[triangle[0]] + run.board.anchors[triangle[1]] + run.board.anchors[triangle[2]]) / 3.0
+		if not run.Geometry.contains(at,run.Geometry.polygon_for(triangle,run.board.anchors)): continue
+		var d := center.distance_to(at)
+		if d < best_d:
+			best_d = d
+			best = triangle
+	if best.is_empty():
+		return false
+	run.selection.start(run.board.anchors[best[0]])
+	run.selection.visit(best[1])
+	run.selection.visit(best[2])
+	run.selection.visit(best[0])
+	run.release()
+	return true
+
+## Jump to the authored (non-generated) route entry for a stage, keeping
+## route_position and stage_index in sync. Never lands on a boss.
+func goto_stage(stage: int) -> Dictionary:
+	var run = game.run
+	check(not run.route_plan.is_empty(), "route plan empty before stage %d" % stage)
+	var entry: Dictionary = {}
+	for i in run.route_plan.size():
+		var e: Dictionary = run.route_plan[i]
+		if int(e.stage) == stage and not bool(e.get("generated", false)):
+			entry = e
+			run.route_position = i
+			break
+	check(not entry.is_empty(), "no authored route entry for stage %d" % stage)
+	check(entry.mode != "boss", "stage %d unexpectedly a boss (%s)" % [stage, entry.name])
+	var want: Dictionary = Plan.stage(stage)
+	check(entry.name == want.name, "route/stage name mismatch at %d: %s vs %s" % [stage, entry.name, want.name])
+	check(entry.mode == want.mode, "route/stage mode mismatch at %d: %s vs %s" % [stage, entry.mode, want.mode])
+	run.stage_index = stage
+	check(int(run.route_plan[run.route_position].stage) == run.stage_index, "route_position/stage_index out of sync")
+	run.start_stage()
+	check(run.stage_index == stage, "start_stage moved stage_index off %d" % stage)
+	check(run.harvest.spec.name == entry.name and run.harvest.spec.mode == entry.mode, "harvest spec mismatch at stage %d" % stage)
+	return entry
 
 func key(code: Key) -> void:
 	var event := InputEventKey.new()
@@ -100,6 +162,7 @@ func exercise() -> void:
 	await capture("title-intro-1.2s")
 	await advance(2.0)
 	await capture("title")
+	game.run.fixed_seed = 73
 	game.request_new_journey("wanderer")
 	await advance(0.6)
 	await capture("brief")
@@ -107,6 +170,7 @@ func exercise() -> void:
 	await advance(1.5)
 	await capture("lesson")
 	var run = game.run
+	check(run.route_plan.size() == 15, "expected 15-entry route, got %d" % run.route_plan.size())
 	# Draw the lesson loop partway, then capture it with real input.
 	var path: Array = run.Lesson.SMALL
 	mouse(run.board.anchors[path[0]], true)
@@ -126,19 +190,24 @@ func exercise() -> void:
 	await advance(0.6, 18)
 	await capture("capture-0.85s")
 	await advance(2.5)
-	for stage in [1, 5, 7, 9, 11]:
-		run.stage_index = stage
-		run.start_stage()
+	# Non-boss jumps only, through real authored route entries.
+	for stage in [1, 4, 5, 9, 10]:
+		var entry: Dictionary = goto_stage(stage)
 		game.reset_presentation()
 		await advance(0.4)
 		if stage == 5:
 			await capture("brief-stage-%02d" % stage)
 		run.begin_encounter()
+		check(run.state == Run.ACTIVE, "no active encounter at stage %d" % stage)
 		await advance(0.9)
-		await capture("card-stage-%02d" % stage)
+		await capture("card-stage-%02d" % run.stage_index)
 		await advance(5.1)
-		await capture("stage-%02d" % stage)
+		await capture("stage-%02d" % run.stage_index)
 		if stage == 1:
+			var pearl = run.enemies.filter(func(e): return e.kind=="spore")[0]
+			check(capture_point(run,pearl.nucleus) and not run.rescued_specimens.is_empty(),"the pearl was not rescued")
+			await advance(.6)
+			await capture("first-rescue")
 			var used: Array = []
 			# A clean chain for the flow readout: no poison anywhere near.
 			run.enemies = run.enemies.filter(func(body): return body.kind == "food")
@@ -147,6 +216,21 @@ func exercise() -> void:
 			quick_capture(run, used)
 			await advance(0.5, 12)
 			await capture("flow-chain")
+	for position in [3,7,11]:
+		run.route_position = position
+		run.stage_index = int(run.route_plan[position].stage)
+		run.start_stage()
+		game.reset_presentation()
+		await advance(.6)
+		if position==7: await capture("channel-choice")
+		run.begin_encounter()
+		await advance(8.0)
+		await capture(["allies","channel","passage"][(position-3)/4])
+		if position==3:
+			game.creature_cinema.present("bacterium",true)
+			game.creature_cinema.inspect()
+			await capture("copper-closeup")
+			game.creature_cinema.dismiss()
 	# Pause menu.
 	game.pause()
 	await advance(0.1, 3)
@@ -167,64 +251,124 @@ func exercise() -> void:
 	await capture("loss-reveal")
 	await advance(3.2)
 	await capture("loss")
-	# Evolution.
-	run.stage_index = 4
-	run.start_stage()
+	# Evolution through the real finish path on a proper non-boss stage.
+	var espec: Dictionary = goto_stage(4)
 	game.reset_presentation()
 	run.begin_encounter()
-	run.biomass = 20
-	run.harvest.nourishment = run.harvest.spec.food
+	check(run.state == Run.ACTIVE, "evolution stage never went active")
+	run.harvest.nourishment = int(espec.food)
+	match String(espec.mode):
+		"rescue":
+			run.harvest.rescued = int(espec.target)
+		"purify":
+			run.harvest.purified = int(espec.target)
+		"defend":
+			run.harvest.defended = int(espec.target)
+		"sectors":
+			while run.harvest.visited.size() < int(espec.target):
+				run.harvest.visited.append(100 + run.harvest.visited.size())
+		"feed":
+			pass
+	run.bank_food(30)
+	run.finish_journey_stage()
+	check(run.state == Run.EVOLVE, "evolution stage did not reach EVOLVE (mode=%s)" % espec.mode)
+	check(not run.offered_mutations.is_empty(), "no evolution offers at stage 4")
 	await advance(2.0)
 	await capture("pre-evolution")
 	await advance(4.0)
 	await capture("evolution")
-	# Hover the first evolution card with a real pointer event.
-	if game.hud.cards[0].visible:
-		var hover := InputEventMouseMotion.new()
-		hover.position = game.hud.cards[0].get_global_rect().get_center()
-		root.push_input(hover, true)
-		await advance(0.5)
-		await capture("evolution-hover")
-		game.choose_evolution(0)
-		await advance(1.6)
-		await capture("evolution-reveal")
-		await advance(2.5)
-		await capture("evolution-reveal-grown")
-		game.evolution_reveal.dismiss()
-		await advance(0.4)
-	# Real boss encounters from the route plan, including the open window.
+	# Captures of the actual available choices: hover each offered card.
+	check(game.hud.cards.size() >= run.offered_mutations.size(), "evolution cards missing")
+	var hovered := 0
+	for i in mini(game.hud.cards.size(), run.offered_mutations.size()):
+		if game.hud.cards[i].visible:
+			var hover := InputEventMouseMotion.new()
+			hover.position = game.hud.cards[i].get_global_rect().get_center()
+			root.push_input(hover, true)
+			await advance(0.5)
+			hovered += 1
+	check(hovered > 0, "no evolution card could be hovered")
+	await capture("evolution-hover")
+	game.choose_evolution(0)
+	check(run.mutations.size() == 1, "evolution choice did not apply")
+	await advance(1.6)
+	await capture("evolution-reveal")
+	await advance(2.5)
+	await capture("evolution-reveal-grown")
+	game.evolution_reveal.toggle_inspection()
+	await capture("mother-closeup")
+	var lens = game.evolution_reveal.lens
+	check(lens.visible and lens.texture!=null and (game.visual_quality==0 or lens.rig!=null),"Mother inspection did not load")
+	game.evolution_reveal.dismiss()
+	check(lens.stage==null,"Inspection must release the 3D viewport")
+	await advance(0.4)
+	# Real boss encounters from the route plan, windows actually open + charged.
+	var boss_count := 0
 	for position in run.route_plan.size():
 		if run.route_plan[position].mode != "boss":
 			continue
+		boss_count += 1
 		run.route_position = position
 		run.stage_index = int(run.route_plan[position].stage)
 		run.start_stage()
+		check(run.stage_index == int(run.route_plan[position].stage), "boss stage sync failed")
 		game.reset_presentation()
 		game.feel.last_card_dish = Run.JourneyPlan.dish(run.stage_index).name
 		run.begin_encounter()
+		check(run.state == Run.ACTIVE, "boss encounter never went active")
+		check(run.boss() != null, "no boss body spawned")
 		await advance(1.0)
 		await capture("boss-card-%02d" % run.stage_index)
 		run.harvest.nourishment = 6
-		for i in 30:
-			await advance(0.5, 4)
-			if game.feel.boss_open:
-				break
+		var opened := false
+		if int(run.boss().get("variant")) == 1:
+			# Regent: break both wardens with real loop captures.
+			for attempt in 40:
+				var boss = run.boss()
+				check(boss != null, "regent despawned mid-window")
+				var gates: Array = boss.gate_ids.duplicate()
+				for gid in gates:
+					var guard = null
+					for e in run.enemies:
+						if e.id == gid:
+							guard = e
+							break
+					if guard != null:
+						capture_point(run, guard.nucleus)
+						await advance(0.4, 4)
+				await advance(0.5, 4)
+				if game.feel.boss_open and run.harvest.nourishment >= 3 and run.boss() != null and run.boss().can_take_pulse():
+					opened = true
+					break
+		else:
+			for i in 60:
+				await advance(0.5, 4)
+				if game.feel.boss_open and run.harvest.nourishment >= 3 and run.boss() != null and run.boss().can_take_pulse():
+					opened = true
+					break
+		check(opened, "boss window never opened+charged at stage %d" % run.stage_index)
 		await advance(0.4)
 		await capture("boss-window-%02d" % run.stage_index)
-	# The end of a journey: the final boss falls.
+	check(boss_count == 3, "expected 3 bosses, found %d" % boss_count)
+	# The end of a journey: the final boss falls, with residents for the pond.
 	run.route_position = run.route_plan.size() - 1
 	run.stage_index = int(run.route_plan[run.route_position].stage)
+	check(run.route_plan[run.route_position].mode == "boss", "final route entry is not the boss")
 	run.start_stage()
 	game.reset_presentation()
 	run.begin_encounter()
 	await advance(0.5)
+	check(not run.rescued_specimens.is_empty(),"no real resident for epilogue")
 	run.stage_elapsed = 120.0
 	run.finish_journey_stage()
+	game.journey_profile.observe(run)
+	check(run.state == Run.SUCCESS, "final boss did not end the journey")
 	await advance(1.2)
 	await capture("victory-reveal")
 	await advance(3.0)
 	await capture("epilogue")
 	game.return_home()
+	check(not game.journey_profile.residents.is_empty(), "home pond has no residents after journey")
 	await advance(1.5)
 	await capture("home-pond")
 	game.toggle_home_pond()
@@ -240,9 +384,8 @@ func exercise() -> void:
 	game.toggle_journal()
 	# Comfort layout: larger text reflows the dish to two thirds scale.
 	game.large_text = true
-	run.route_position = 2
-	run.stage_index = int(run.route_plan[2].stage)
-	run.start_stage()
+	var centry: Dictionary = goto_stage(2)
+	check(centry.mode != "boss", "comfort stage unexpectedly a boss")
 	game.reset_presentation()
 	await advance(0.6)
 	await capture("comfort-brief")
@@ -264,6 +407,16 @@ func exercise() -> void:
 		run.release()
 	await advance(0.3, 9)
 	await capture("comfort-capture")
+	game.readable_ui.toggle_hints()
+	await advance(.15,4)
+	check(game.dish_scale()>.7,"The larger dish must actually increase hit target size")
+	var anchor: Vector2 = run.board.anchors[0]
+	check(game.to_dish(anchor*game.dish_scale()+game.dish_offset()).is_equal_approx(anchor),"Larger dish mapping")
+	await capture("comfort-expanded")
+	game.toggle_sound_settings()
+	await advance(.15,4)
+	await capture("comfort-settings")
+	game.toggle_sound_settings()
 	game.large_text = false
 	game.queue_free()
 	await process_frame

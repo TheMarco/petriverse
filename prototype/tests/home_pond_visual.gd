@@ -1,7 +1,9 @@
 extends "res://tests/harvest_visual.gd"
 
 func exercise() -> void:
+	root.unfocusable = true
 	game = Main.new()
+	game.visual_options.models = "--models" in OS.get_cmdline_user_args()
 	game.audio_enabled = false
 	game.save_records = false
 	game.preferences_enabled = false
@@ -51,6 +53,12 @@ func exercise() -> void:
 	await refresh()
 	game._process(8.0)
 	await capture("home-pond-living")
+	if game.visual_options.models:
+		for item in game.home_pond.specimens:
+			var subject: String = "spore" if item.record.form.is_empty() else item.record.form
+			var view = game.microscope.shared_views.get(subject)
+			expect(view!=null and item.sprite.material.get_shader_parameter("live_surface")==view.texture,"Resident model "+subject)
+		expect(game.home_pond.wild_algae.all(func(s): return s.material.get_shader_parameter("projected")),"Wild algae use live models")
 	expect(game.home_pond.specimens.size()==12 and game.home_pond.visible,"The habitat renders each saved resident with its own living sprite")
 	expect(game.home_pond.wild_algae.size()==9,"Three rescued specimen forms attract small non-player algae to the habitat")
 	expect(not game.hud.pond_button.get_rect().intersects(game.hud.journal_button.get_rect()),"Pond navigation and the field journal never overlap")
@@ -85,6 +93,15 @@ func exercise() -> void:
 	mouse(next_at,false)
 	await capture("home-pond-next-residents")
 	expect(game.home_pond.page==1 and game.home_pond.specimens.size()==6 and game.hud.pond_previous.visible and not game.hud.pond_next.visible,"Native page controls reveal the remaining residents without dropping them")
+	var pond = game.home_pond
+	pond.selected = 2
+	var remembered: String = pond.selected_record().token
+	pond.favorite()
+	await refresh()
+	expect(pond.page==0 and pond.selected==0 and pond.selected_record().token==remembered,"Favoriting on a later page follows the same resident to the front")
+	pond.favorite()
+	await refresh()
+	expect(pond.page==1 and pond.selected_record().token==remembered,"Unfavoriting returns to the same resident's normal page")
 	# Use those same actual captures for the final tableau, never an invented
 	# collection. The journey end is staged solely to inspect its presentation.
 	game.run.state = Run.SUCCESS
@@ -96,6 +113,9 @@ func exercise() -> void:
 	game.large_text = true
 	game.reduced_motion = false
 	await capture("journey-living-ending")
+	if game.visual_options.models:
+		var lens = game.home_pond.mother.get_meta("lens",null)
+		expect(lens!=null and lens.traits==game.run.mutations,"The epilogue carries all acquired organs")
 	expect(game.home_pond.showing_epilogue() and game.home_pond.visible and not game.microscope.mother.visible,"Victory replaces the board with the actual rescued home pond")
 	expect(game.home_pond.specimens.size()==12 and not game.hud.pause_button.visible and not game.hud.debug_button.visible,"The ending gives twelve actual residents room to breathe and retires gameplay controls")
 	var anatomy: Dictionary = game.home_pond.Anatomy.recipe(game.run.mutations)
@@ -137,5 +157,7 @@ func rescue_batch(batch: int) -> void:
 	if batch==1:
 		await refresh()
 		var ghosts: Array = game.microscope.pulses[-1].get_meta("ghosts")
+		if game.visual_options.models:
+			expect(ghosts.all(func(g): return g.has_meta("lens") and g.get_meta("lens").motion.active=="Capture"),"Captured spores keep their own rigs during absorption")
 		expect(ghosts.any(func(g): return g.texture.resource_path.ends_with("moonlace.png") and g.get_meta("extent")==90.0),"Moonlace keeps its full living size as it enters absorption")
 	game.run.step_recovery(8.0)

@@ -17,6 +17,8 @@ uniform float threat_strength = 0.0;
 uniform float dissolve = 0.0;
 uniform float infection = 0.0;
 uniform float division = 0.0;
+uniform sampler2D live_surface : source_color, filter_linear, repeat_disable;
+uniform bool projected = false;
 uniform float bell_breath = 0.0;
 uniform float visitor_open = 1.0;
 uniform float visitor_glow = 0.0;
@@ -114,7 +116,8 @@ void vertex() {
 
 void fragment() {
 	vec2 body_uv = kind<1.5 ? (UV-vec2(0.5))*1.6+vec2(0.5) : UV;
-	body_uv = nucleus_uv+(body_uv-nucleus_uv)*(1.0+bell_breath*0.18*smoothstep(0.06,0.3,length(body_uv-nucleus_uv)));
+	// Live combs fold in 3D. Only the painted version needs a second UV warp.
+	if (!projected) { body_uv = nucleus_uv+(body_uv-nucleus_uv)*(1.0+bell_breath*0.18*smoothstep(0.06,0.3,length(body_uv-nucleus_uv))); }
 	vec2 visitor_delta = body_uv-nucleus_uv;
 	// Fold the outer lace inward, keeping the actual pearl target registered.
 	body_uv += visitor_delta*(1.0-visitor_open)*0.48*smoothstep(0.065,0.26,length(visitor_delta));
@@ -209,6 +212,17 @@ void fragment() {
 	uv = nucleus_uv + (uv - nucleus_uv) * (1.0 + fold * (0.30 + 0.10 * sin(theta * 3.0 + phase)));
 	uv += organic_current(p*2.0,phase+born*2.0)*fold*0.022;
 	vec4 tissue = texture(TEXTURE, uv);
+	// Live viewport textures have no mip chain. Integrate the footprint of
+	// a screen pixel to keep subpixel hairs and combs continuous as they roll.
+	if (projected) {
+		vec2 a = dFdx(uv)*.26;
+		vec2 b = dFdy(uv)*.26;
+		vec4 projected_body = .25*(texture(live_surface,uv+a+b)+texture(live_surface,uv+a-b)
+			+texture(live_surface,uv-a+b)+texture(live_surface,uv-a-b));
+		// Mother's almost stationary skin carries growth-specific granules and
+		// injury landmarks. Keep their contrast at the final screen resolution.
+		tissue = (kind>.5 && kind<1.5) ? mix(tissue,projected_body,.48) : projected_body;
+	}
 	if (arrival < 1.0 && motion > 0.0) {
 		float blur = (1.0 - born) * 0.026 * pinned_core;
 		vec4 soft_tissue = (texture(TEXTURE, uv + vec2(blur, 0.0)) + texture(TEXTURE, uv - vec2(blur, 0.0)) + texture(TEXTURE, uv + vec2(0.0, blur)) + texture(TEXTURE, uv - vec2(0.0, blur))) * 0.25;

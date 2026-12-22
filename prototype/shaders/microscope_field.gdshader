@@ -7,6 +7,9 @@ uniform float clock = 0.0;
 uniform float motion = 1.0;
 uniform float detail = 2.0;
 uniform float dish = 0.0;
+uniform sampler2D bed : source_color, filter_linear_mipmap, repeat_disable;
+uniform bool bed_enabled = false;
+uniform float tide_lean = 0.0;
 uniform vec3 water_grade = vec3(1.0);
 uniform vec3 water_base = vec3(0.075, 0.137, 0.181);
 uniform float plate_turn = 0.0;
@@ -70,6 +73,27 @@ void fragment() {
 	// Lift the water's middle values substantially. A dark floor underneath
 	// bright photographic tissue makes the living cells read as separate cutouts.
 	vec3 water = water_base*0.88+vec3(0.040,0.055,0.065)+optical*vec3(0.24,0.27,0.29)*sediment*plate_exposure;
+	// The reeds are rooted outside the playable disk. The tips turn first.
+	if (bed_enabled && r > 0.47 && r < 1.03) {
+		vec2 bed_uv = q / 2.24 + 0.5;
+		float tip = 1.0 - smoothstep(0.60,1.04,r);
+		float blur = 1.85;
+		float strength = 0.31;
+		if (dish < 0.5) {
+			bed_uv.x += 0.015 * sin(t*0.14+q.y*6.0) * motion;
+			strength = 0.23;
+		} else if (dish < 1.5) {
+			bed_uv.x -= tide_lean * 0.026 * tip;
+		} else {
+			bed_uv.y += 0.022 * sin(t*0.18+q.x*4.0) * motion;
+			blur = 2.55;
+			strength = 0.22 + 0.05 * sin(t*0.37+q.y*5.0);
+		}
+		bed_uv += (uv-base_uv)*0.6;
+		vec4 below = textureLod(bed,bed_uv,blur);
+		vec3 tint = mix(water*0.35,below.rgb*vec3(0.50,0.66,0.73),0.85);
+		water = mix(water,tint,below.a*strength*smoothstep(0.47,0.68,r));
+	}
 	water = max(water, vec3(0.018, 0.035, 0.052));
 	// Slightly quieter behind the focal mother, with natural optical falloff.
 	water = mix(water, water_base*1.08+vec3(0.040,0.055,0.065), (1.0 - smoothstep(0.08, 0.30, r)) * 0.24);

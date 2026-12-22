@@ -165,7 +165,9 @@ func apply_visibility() -> void:
 		specimens[i].visible = i < visible_specimens
 	suspension.multimesh.visible_instance_count = mini([80, 160, 264][quality],suspension.multimesh.instance_count)
 
-func sync(time: float, motion: float) -> void:
+const PLANKTON := ["pennate","ciliate","centric","pond_amoeba"]
+
+func sync(time: float, motion: float, lens_owner: Node2D = null) -> void:
 	clock = time
 	movement = motion
 	var t := time * motion
@@ -174,6 +176,8 @@ func sync(time: float, motion: float) -> void:
 			continue
 		var phase: float = sprite.get_meta("phase")
 		var kind: int = sprite.get_meta("kind")
+		if lens_owner!=null:
+			lens_owner.project_skin(sprite.material,PLANKTON[kind],SPECIMENS,Vector2(.5,.5),time,motion)
 		var rest: Vector2 = sprite.get_meta("rest_position")
 		var swim: Vector4 = sprite.get_meta("swim")
 		var at := swimming_position(sprite,t)

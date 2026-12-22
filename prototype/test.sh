@@ -16,7 +16,7 @@ run() {
 	marker=$2
 	gating=$3
 	shift 3
-	if "$engine" --headless --path . --script "res://tests/$file.gd" --log-file "/tmp/microverse-$file-engine.log" "$@" >"$log" 2>&1; then
+	if "$engine" --headless --quit-after 36000 --path . --script "res://tests/$file.gd" --log-file "/tmp/microverse-$file-engine.log" "$@" >"$log" 2>&1; then
 		status=0
 	else
 		status=1
@@ -41,7 +41,7 @@ run human_pacing PACING yes -- --no-report
 run visual_motion 'VISUAL MOTION' yes --fixed-fps 60
 run mother_damage 'MOTHER DAMAGE' yes
 
-for spec in 'capture_confidence:CAPTURE CONFIDENCE' 'save_recovery:SAVE RECOVERY' 'evolution_comparison:EVOLUTION COMPARISON' 'producer_improvements:PRODUCER IMPROVEMENTS' 'producer_lab:PRODUCER LAB' 'title_screen:TITLE SCREEN' 'dish_labels:DISH LABELS' 'phages:PHAGES' 'evolution_rules:EVOLUTION RULES' 'evolution_visuals:EVOLUTION VISUALS' 'full_run:CAMPAIGN' 'campaign_visual:CAMPAIGN VISUAL' 'audio:AUDIO' 'cyst_nudge:CYST NUDGE' 'journey_rules:JOURNEY RULES' 'journey_mutations:JOURNEY MUTATIONS' 'onboarding:ONBOARDING' 'free_polygons:FREE POLYGONS' 'mother_boundary:MOTHER BOUNDARY' 'procedural_journey:PROCEDURAL JOURNEY' 'journey_ecology:JOURNEY ECOLOGY' 'encounter_rhythm:ENCOUNTER RHYTHM' 'journey_mastery:JOURNEY MASTERY' 'food_web:FOOD WEB' 'home_pond:HOME POND RULES' 'pond_memories:POND MEMORIES' 'cradle_story:CRADLE STORY' 'discovery_journal:DISCOVERY JOURNAL' 'rare_visitors:RARE VISITORS' 'habitat_events:HABITAT EVENTS' 'journey_habitats:JOURNEY HABITATS' 'boss_patterns:BOSS PATTERNS' 'journey_clarity:JOURNEY CLARITY' 'creature_arrivals:CREATURE ARRIVALS' 'expedition_creatures:EXPEDITION CREATURES' 'mission_appearance:MISSION APPEARANCE' 'harvest_rules:HARVEST RULES' 'harvest_pacing:HARVEST PACING' 'game_feel:GAME FEEL' 'interface_dialogs:INTERFACE DIALOGS'; do
+for spec in 'capture_confidence:CAPTURE CONFIDENCE' 'save_recovery:SAVE RECOVERY' 'evolution_comparison:EVOLUTION COMPARISON' 'producer_improvements:PRODUCER IMPROVEMENTS' 'producer_lab:PRODUCER LAB' 'title_screen:TITLE SCREEN' 'dish_labels:DISH LABELS' 'phages:PHAGES' 'evolution_rules:EVOLUTION RULES' 'evolution_visuals:EVOLUTION VISUALS' 'full_run:CAMPAIGN' 'campaign_visual:CAMPAIGN VISUAL' 'audio:AUDIO' 'cyst_nudge:CYST NUDGE' 'journey_rules:JOURNEY RULES' 'journey_mutations:JOURNEY MUTATIONS' 'onboarding:ONBOARDING' 'journey_revision:JOURNEY REVISION' 'anchor_navigation:ANCHOR NAVIGATION' 'free_polygons:FREE POLYGONS' 'mother_boundary:MOTHER BOUNDARY' 'procedural_journey:PROCEDURAL JOURNEY' 'journey_ecology:JOURNEY ECOLOGY' 'encounter_rhythm:ENCOUNTER RHYTHM' 'journey_mastery:JOURNEY MASTERY' 'food_web:FOOD WEB' 'home_pond:HOME POND RULES' 'pond_memories:POND MEMORIES' 'cradle_story:CRADLE STORY' 'discovery_journal:DISCOVERY JOURNAL' 'rare_visitors:RARE VISITORS' 'habitat_events:HABITAT EVENTS' 'journey_habitats:JOURNEY HABITATS' 'boss_patterns:BOSS PATTERNS' 'journey_clarity:JOURNEY CLARITY' 'creature_arrivals:CREATURE ARRIVALS' 'expedition_creatures:EXPEDITION CREATURES' 'mission_appearance:MISSION APPEARANCE' 'harvest_rules:HARVEST RULES' 'harvest_pacing:HARVEST PACING' 'game_feel:GAME FEEL' 'interface_dialogs:INTERFACE DIALOGS'; do
 	file=${spec%%:*}
 	marker=${spec#*:}
 	if [ "$file" = audio ]; then

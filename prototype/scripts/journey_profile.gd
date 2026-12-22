@@ -3,6 +3,12 @@ var path := "user://journey-profile.cfg"
 var discovered: Array = []
 var introduced_species: Array = []
 var offered_species: Array = []
+var watched_species: Array = []
+var skipped_species: Array = []
+var water_sightings: Dictionary = {}
+var recipe_scores: Dictionary = {}
+var last_recipe: Dictionary = {}
+var favorites: Array = []
 var residents: Array = []
 var cleared_encounters: Array = []
 var last_colony_traits: Array = []
@@ -50,6 +56,12 @@ func _refresh_backup() -> Error:
 	return error if error != OK else _replace_file(backup_temporary, backup)
 
 func _apply(config: ConfigFile) -> void:
+	for key in ["watched_species","skipped_species","favorites"]:
+		var values = config.get_value("profile",key,[])
+		set(key,values.filter(func(item): return item is String) if values is Array else [])
+	for key in ["water_sightings","recipe_scores","last_recipe"]:
+		var value = config.get_value("profile",key,{})
+		set(key,value if value is Dictionary else {})
 	residents = Array(config.get_value("profile", "residents", []))
 	cleared_encounters = Array(config.get_value("profile", "cleared_encounters", []))
 	last_colony_traits = Array(config.get_value("profile", "last_colony_traits", []))
@@ -76,12 +88,23 @@ func load_profile() -> void:
 func unlocked(id: String) -> bool:
 	return id == "wanderer" or (id == "weaver" and deepest_dish >= 1) or (id == "symbiont" and deepest_dish >= 2)
 
+func ordered_residents() -> Array:
+	if favorites.is_empty(): return residents
+	var ranked: Array = residents.filter(func(r): return favorites.has(r.token))
+	ranked.append_array(residents.filter(func(r): return not favorites.has(r.token)))
+	return ranked
+
+func resident_for(token: String) -> Dictionary:
+	for resident in residents:
+		if resident.token==token: return resident
+	return {}
+
 func observe(run: RefCounted) -> bool:
 	var changed := dirty
 	var tokens := {}
 	for resident in residents:
 		tokens[resident.token] = true
-	for specimen in run.rescued_specimens:
+	for specimen in ([] if run.replaying_recipe else run.rescued_specimens):
 		if not tokens.has(specimen.token):
 			var resident: Dictionary = specimen.duplicate(true)
 			resident.arrived_after = cleared_encounters.size()
@@ -103,16 +126,29 @@ func observe(run: RefCounted) -> bool:
 	if run.completed_dishes > deepest_dish:
 		deepest_dish = run.completed_dishes
 		changed = true
+	if run.state=="success" and not run.route_plan.is_empty():
+		var revision := int(run.route_plan[0].get("revision",1))
+		var key := "%d-%d-%s" % [run.run_seed,revision,run.colony_id]
+		if not recipe_scores.has(key) or run.score>recipe_scores[key]:
+			recipe_scores[key] = run.score
+			changed = true
+		if last_recipe.get("key","")!=key:
+			last_recipe = {"key":key,"seed":run.run_seed,"colony":run.colony_id,"revision":revision}
+			changed = true
+		if completed_seeds.has(run.run_seed) and run.score>best_score:
+			previous_best = best_score
+			best_score = run.score
+			changed = true
 	if run.state == "success" and not completed_seeds.has(run.run_seed):
 		completed_seeds.append(run.run_seed)
 		victories += 1
 		previous_best = best_score
 		best_score = maxi(best_score, run.score)
 		changed = true
-	for award in run.mastery_awards:
+	for award in ([] if run.replaying_recipe else run.mastery_awards):
 		var token := "%d:%s:%s" % [run.run_seed,award.get("encounter",str(award.stage)),award.id]
 		if not pond_memories.any(func(memory): return memory.token==token):
-			pond_memories.append({"token":token,"id":award.id,"stage":award.stage})
+			pond_memories.append({"token":token,"id":award.id,"stage":award.stage,"diagram":award.get("diagram",{})})
 			changed = true
 	if changed:
 		save_profile()
@@ -120,7 +156,7 @@ func observe(run: RefCounted) -> bool:
 
 func save_profile() -> bool:
 	var config := ConfigFile.new()
-	for property in ["introduced_species","offered_species","residents","cleared_encounters","last_colony_traits","pond_memories","discovered","deepest_dish","victories","best_score","completed_seeds"]:
+	for property in ["watched_species","skipped_species","favorites","water_sightings","recipe_scores","last_recipe","introduced_species","offered_species","residents","cleared_encounters","last_colony_traits","pond_memories","discovered","deepest_dish","victories","best_score","completed_seeds"]:
 		config.set_value("profile",property,get(property))
 	var temporary := path + ".tmp"
 	last_error = config.save(temporary)

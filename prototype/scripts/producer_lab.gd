@@ -31,6 +31,7 @@ var hunters: Array = [] # {body, pos}
 var hunter_schedule: Array = []
 var lab_remaining := 0.0
 var lab_elapsed := 0.0
+var weekly_seed := -1
 var current_choice := ""
 var boss_ref: RefCounted = null
 var boss_hits_seen := 0
@@ -69,6 +70,7 @@ func _make_buttons() -> void:
 		["exp1", "1 · Safe passage", Vector2(340, 560), Callable(self, "select_experiment").bind(1)],
 		["exp2", "2 · Choose the current", Vector2(340, 612), Callable(self, "select_experiment").bind(2)],
 		["exp3", "3 · The Regent breaks", Vector2(340, 664), Callable(self, "select_experiment").bind(3)],
+		["weekly", "4 · Weekly clean current", Vector2(340, 716), start_weekly],
 		["exit", "Exit to title · Q", Vector2(340, 780), Callable(self, "exit_to_title")],
 		["chan", "1 · Fast channel", Vector2(340, 560), Callable(self, "choose_current").bind("channel")],
 		["shel", "2 · Sheltered eddy", Vector2(640, 560), Callable(self, "choose_current").bind("shelter")],
@@ -90,6 +92,7 @@ func _make_buttons() -> void:
 		buttons[d[0]] = b
 
 func show_menu() -> void:
+	weekly_seed = -1
 	lab_phase = "menu"; experiment = 0
 	broods.clear(); hunters.clear(); boss_ref = null
 	if run != null:
@@ -102,15 +105,25 @@ func exit_to_title() -> void:
 func return_home() -> void: show_menu()
 
 func restart() -> void:
-	if lab_phase != "menu" and experiment > 0: select_experiment(experiment)
+	if lab_phase != "menu": retry_lab()
 
 func retry_lab() -> void:
-	if experiment > 0: select_experiment(experiment)
+	if weekly_seed>=0: start_weekly(weekly_seed)
+	elif experiment > 0: select_experiment(experiment)
+
+# Monday 00:00 UTC. Pin the week through retries, even across rollover.
+func start_weekly(week: int = -1) -> void:
+	select_experiment(2)
+	weekly_seed = week if week>=0 else floori((Time.get_unix_time_from_system()+3*86400)/604800)
+	choose_current("channel" if weekly_seed%2==0 else "shelter")
+	lab_remaining = 45.0
+	feedback = "Gather eight food without taking poison. Retry the same layout all week."
 
 func pause() -> void:
 	if lab_phase == "playing": run.toggle_pause()
 
 func select_experiment(id: int) -> void:
+	weekly_seed = -1
 	experiment = id
 	escort = Rules.Escort.new()
 	boss_phase = Rules.BossPhase.new()
@@ -179,7 +192,7 @@ func _setup_boss() -> void:
 
 func choose_current(choice: String) -> void:
 	current_choice = choice
-	var layout: Dictionary = Rules.current_layout(choice, run.board.center)
+	var layout: Dictionary = Rules.current_layout(choice, run.board.center,weekly_seed if weekly_seed>=0 else 12345)
 	for p in layout.food: _add_organism("food", p)
 	for p in layout.cysts: _add_organism("cyst", p)
 	lab_remaining = Rules.CURRENT_SECONDS
@@ -311,6 +324,8 @@ func _process_captures() -> void:
 			feedback = "Regent hit · %d health left. Re-break its shields during the open window." % boss_phase.health
 
 func _check_end() -> void:
+	if weekly_seed>=0 and run.harvest.poison_taken>0:
+		return _finish(false, "A cyst entered the loop. Try this week's current again.")
 	if run.integrity <= 0:
 		return _finish(false, "Mother died.")
 	if experiment == 1:
@@ -340,6 +355,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_2:
 				if lab_phase == "menu": select_experiment(2); return
 				if lab_phase == "choice": choose_current("shelter"); return
+			KEY_4:
+				if lab_phase == "menu": start_weekly(); return
 			KEY_3:
 				if lab_phase == "menu": select_experiment(3); return
 			KEY_ENTER, KEY_KP_ENTER:
@@ -353,7 +370,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		retry_lab()
 
 func _sync_buttons() -> void:
-	var show := {"menu": ["exp1", "exp2", "exp3", "exit"], "choice": ["chan", "shel", "menu"],
+	var show := {"menu": ["exp1", "exp2", "exp3", "weekly", "exit"], "choice": ["chan", "shel", "menu"],
 		"brief": ["start", "menu"], "won": ["retry", "menu", "exit"], "lost": ["retry", "menu", "exit"],
 		"playing": ["resume","menu","exit"] if run.state == Run.PAUSED else ["pause"]}
 	for name in buttons: buttons[name].visible = show.get(lab_phase, []).has(name)
@@ -404,9 +421,10 @@ func draw_lab_hud(h: Node2D) -> void:
 		h.centered("Looping a brood rescues it safely, but a win needs at least 1 true arrival. Need 2 safe.", 282, 14, mut)
 		h.centered("2 · Choose the current: same dish, fast channel or sheltered eddy. Gather 8 food.", 330, 16, cy)
 		h.centered("3 · The Regent breaks: break shields, hit the open Regent; its shell breaks after hit 1.", 410, 16, cy)
-		h.centered("Keyboard: 1/2/3 select · Enter start/retry · Space pause · R retry · Q exit to title", 480, 14, mut)
+		h.centered("1/2/3 select · 4 weekly · Enter start/retry · Space pause · R retry · Q exit to title", 480, 14, mut)
 		return
 	var title: String = {1: "Safe passage", 2: "Choose the current", 3: "The Regent breaks"}.get(experiment, "")
+	if weekly_seed>=0: title = "Weekly current"
 	h.label_at(title, Vector2(40, 84), 18, cy, UI.SEMIBOLD)
 	var status := ""
 	if experiment == 1: status = "Safe %d/%d · arrived %d · rescued %d · lost %d · %.0fs" % [escort.safe_count(), Rules.BROOD_SAFE_NEEDED, escort.arrived, escort.rescued, escort.lost, lab_remaining]
@@ -424,6 +442,8 @@ func draw_lab_hud(h: Node2D) -> void:
 			1: "Drag through at least 3 blue cells, return to START, then release. Enclose hunters to remove them.\nBrood follow the glowing arc. Enclosing a brood rescues it: safe, but not an arrival.\nLose too many brood, run out of time, or lose Mother and the experiment fails.",
 			2: "Connect 3+ blue cells around food, return to START, then release. Avoid purple cysts.\nWatch the arrows: the current really carries food. Keep loops clean and quick.",
 			3: "Loop both gold shield wardens to open the Regent, then loop the Regent (costs 3 food charge).\nAfter the first hit its shell breaks, shields move to opposite flanks, and food opens below it."}
+		if weekly_seed>=0:
+			lines[2] = "Gather eight food in 45 seconds. One poison hit ends your attempt.\nRetry the same current until Monday at 00:00 UTC."
 		var by := 280.0
 		for line in lines.get(experiment, "").split("\n"):
 			by = h.wrapped_centered(line, by, 560, 16, ink) + 26.0

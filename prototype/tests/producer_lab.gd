@@ -130,6 +130,20 @@ func test_all() -> void:
 	game.run.state = game.Run.EVOLVE
 	game._process(0.0)
 	expect(game.lab_phase=="won", "Final boss capture reaches success after the campaign simulation settles")
+	game.start_weekly(3500)
+	var first_site: Vector2 = game.run.enemies[0].nucleus
+	expect(game.lab_remaining==45 and game.current_choice=="channel","Weekly puzzle opens with its prescribed current")
+	game.begin_play()
+	game.run.harvest.poison_taken = 1
+	game.run.harvest.nourishment = Rules.CURRENT_GOAL
+	game._check_end()
+	expect(game.lab_phase=="lost","Weekly poison takes priority over reaching the food goal")
+	game.retry_lab()
+	expect(game.weekly_seed==3500 and game.run.enemies[0].nucleus==first_site and game.run.harvest.poison_taken==0,"Retry restores the weekly layout and clears damage")
+	game.start_weekly(3501)
+	expect(game.current_choice=="shelter" and game.run.enemies[0].nucleus!=first_site,"Next week changes the puzzle")
+	game.select_experiment(2)
+	expect(game.weekly_seed==-1 and game.lab_phase=="choice","The regular experiment keeps free choice")
 	game.queue_free()
 	await process_frame
 	await process_frame

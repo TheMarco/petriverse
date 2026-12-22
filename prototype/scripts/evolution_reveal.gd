@@ -11,6 +11,8 @@ var mother: Sprite2D
 var cells: Array[Sprite2D] = []
 var buds: Array[Sprite2D] = []
 var continue_button: Button
+var inspect_button: Button
+var lens := preload("res://scripts/specimen_view.gd").new()
 
 func _ready() -> void:
 	game = get_parent()
@@ -36,6 +38,37 @@ func _ready() -> void:
 	UI.style_button(continue_button,"primary",15)
 	continue_button.reparent(self)
 	continue_button.z_index = 2
+	inspect_button = game.hud.button("Inspect Mother",Vector2(793,728),Vector2(192,48),toggle_inspection)
+	inspect_button.reparent(self)
+	lens.position = Vector2(268,220)
+	lens.size = Vector2(744,420)
+	add_child(lens)
+	lens.hide()
+
+func toggle_inspection() -> void:
+	if lens.visible:
+		lens.clear()
+		inspect_button.text = "Inspect Mother"
+	else:
+		lens.present("mother",game.visual_quality,game.reduced_motion)
+		lens.set_skin(mother.texture)
+		lens.set_traits(game.run.mutations)
+		inspect_button.text = "Show growth"
+		if lens.rig!=null: inspect_button.release_focus()
+	for sprite in [mother]+cells+buds:
+		sprite.visible = not lens.visible
+	sync()
+	queue_redraw()
+
+func _input(event: InputEvent) -> void:
+	if not visible or not lens.visible or not event is InputEventKey or not event.pressed: return
+	if event.keycode in [KEY_LEFT,KEY_RIGHT,KEY_UP,KEY_DOWN] and lens.rig!=null:
+		lens.turn({KEY_LEFT:Vector2.LEFT,KEY_RIGHT:Vector2.RIGHT,KEY_UP:Vector2.UP,KEY_DOWN:Vector2.DOWN}[event.keycode]*.16)
+		get_viewport().set_input_as_handled()
+	elif event.keycode==KEY_ESCAPE:
+		toggle_inspection()
+		continue_button.grab_focus()
+		get_viewport().set_input_as_handled()
 
 func present(id: String) -> void:
 	trait_id = id
@@ -50,6 +83,7 @@ func present(id: String) -> void:
 
 func dismiss() -> void:
 	visible = false
+	if lens.visible: toggle_inspection()
 	game.microscope.finish_growth()
 	game.hud.refresh()
 
@@ -59,6 +93,7 @@ func sync() -> void:
 	if game.run.state!="brief" or game.run.stage_index!=stage:
 		dismiss()
 		return
+	if lens.visible: return
 	var recipe := Anatomy.recipe(game.run.mutations,trait_id,game.microscope.growth_progress())
 	MotherAppearance.apply(mother,game.run.stage_index,game.run.mutations)
 	var movement := 0.0 if game.reduced_motion else 1.0
@@ -93,8 +128,11 @@ func _draw() -> void:
 	draw_style_box(UI.dialog_box(),Rect2(235,110,810,694))
 	centered(definition.name,178,32,UI.INK)
 	centered(("Your colony is evolving.  " if game.microscope.growth_progress()<1.0 else "Now part of your colony.  ")+Anatomy.CHANGES[trait_id],208,14,UI.MUTED)
-	line("The mother",Vector2(464,660),13,UI.ACCENT,UI.MEDIUM)
-	line("Her cells",Vector2(774,660),13,UI.ACCENT,UI.MEDIUM)
+	if lens.visible:
+		centered("Mother  ·  Drag to turn or use arrow keys" if lens.rig!=null else "Mother  ·  magnified view",656,14,UI.ACCENT)
+	else:
+		line("The mother",Vector2(464,660),13,UI.ACCENT,UI.MEDIUM)
+		line("Her cells",Vector2(774,660),13,UI.ACCENT,UI.MEDIUM)
 	var size_px := 17 if game.large_text else 15
 	var lines: PackedStringArray = definition.detail.split("\n")
 	for i in lines.size():

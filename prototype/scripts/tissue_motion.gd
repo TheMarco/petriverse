@@ -68,8 +68,14 @@ func animate(time: float, motion: float, vitality: float, meal: float = 0.0) -> 
 	if cilia_cloud!=null:
 		cilia_cloud.self_modulate = self_modulate
 		cilia_cloud.multimesh.visible_instance_count = (42 if lure>0.0 else 34) if kind==1 else (23 if lure>0.0 else 16) if kind==0 else 34 if kind==2 else 6
-		for pair in [["clock",clock],["motion",movement],["energy",energy],["lure",lure],["morphology",morphology],["phenotype",phenotype],["flow_velocity",flow_velocity]]:
-			cilia_cloud.material.set_shader_parameter(pair[0],pair[1])
+		var dye: ShaderMaterial = cilia_cloud.material
+		dye.set_shader_parameter("clock",clock)
+		dye.set_shader_parameter("motion",movement)
+		dye.set_shader_parameter("energy",energy)
+		dye.set_shader_parameter("lure",lure)
+		dye.set_shader_parameter("morphology",morphology)
+		dye.set_shader_parameter("phenotype",phenotype)
+		dye.set_shader_parameter("flow_velocity",flow_velocity)
 
 func build_cilia() -> void:
 	if kind>=4:

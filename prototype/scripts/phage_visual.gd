@@ -35,6 +35,7 @@ func virion(key: String, at: Vector2, angle: float, height: float, contraction: 
 	sprite.material.set_shader_parameter("clock",clock)
 	sprite.material.set_shader_parameter("motion",motion)
 	sprite.material.set_shader_parameter("contraction",contraction)
+	get_parent().project_skin(sprite.material,"phage",TEXTURE,Vector2(.5,.69),clock,motion,contraction)
 
 func sync(value: RefCounted, time: float, movement: float) -> void:
 	run = value

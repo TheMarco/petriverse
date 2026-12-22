@@ -28,7 +28,25 @@ static func contact_seconds(run: RefCounted, body: RefCounted) -> float:
 	var grace: float = body.spawning if body.kind == "divider" else 0.0
 	return maxf(0.0, distance) / body.speed + body.stunned + body.slowed * 0.4 + grace + body.fed_remaining*0.65
 
-static func next_action(run: RefCounted, clicks: bool = false) -> Dictionary:
+# Rebuild once per presentation tick. A nucleus can cross the membrane
+# without the player moving the pointer.
+static func selection_view(run: RefCounted, clicks: bool, warning: bool) -> Dictionary:
+	var targets: Array = run.preview()
+	var meal: Dictionary = run.harvest.outcome(targets,run) if run.selection.can_close() else {}
+	var guide := next_action(run,clicks,meal)
+	var view := {"targets":targets, "meal":meal, "guide":guide, "warning":false}
+	if meal.is_empty(): return view
+	var strain := preload("res://scripts/loop_strain.gd").penalty(run.selection.path,run.board.anchors)
+	view.strain = strain
+	view.recovery = run.Mutations.recovery(run.mutations,run.selection.path.size(),run.board.tuning.recovery_seconds)+strain
+	view.warning = warning and meal.poison>0
+	if view.warning and not guide.urgent:
+		guide.title = "Poison entered the loop"
+		guide.detail = "Cancel or reshape the loop to keep the cyst out."
+		guide.urgent = true
+	return view
+
+static func next_action(run: RefCounted, clicks: bool = false, meal: Dictionary = {}) -> Dictionary:
 	if run.selection.mother_blocked():
 		return message("Keep the mother outside the loop", "Loops cannot surround her or cross her body. Backtrack to reshape it, or cancel for free.")
 	if run.nudge.target_id>=0:
@@ -58,11 +76,13 @@ static func next_action(run: RefCounted, clicks: bool = false) -> Dictionary:
 	if run.selection.active:
 		if not run.selection.can_close():
 			return message("Connect the blue cells", "Choose any ready blue cells. Use at least 3, then return to START. Avoid crossing your loop.")
-		var outcome: Dictionary = run.harvest_preview()
+		var outcome: Dictionary = meal if not meal.is_empty() else run.harvest_preview()
 		if outcome.poison >= run.integrity:
 			return message("This loop will kill you", "Too many purple cysts. Right-click to cancel. Nudge a cyst away, then draw a clean loop.", -1, true)
 		if not run.selection.closed:
 			return message("Return to START", "Move back to the first blue cell to close your loop. Then " + ("press Enter." if clicks else "release the mouse."))
+		if outcome.get("practice", false) and outcome.raw_food > 0:
+			return message("Enter to practise" if clicks else "Release to practise", "This food is already in your store.")
 		if outcome.boss_layers > 0:
 			return message("%s to attack" % ("Enter" if clicks else "Release"), "The boss is inside. This uses 3 charge and removes one of its remaining layers.", boss.id)
 		if outcome.get("wardens",0)>0:
@@ -70,7 +90,7 @@ static func next_action(run: RefCounted, clicks: bool = false) -> Dictionary:
 		if outcome.purified > 0:
 			return message("%s to clear poison" % ("Enter" if clicks else "Release"), "%d purple cysts will be safely removed. No health will be lost." % outcome.purified)
 		if outcome.rescued > 0:
-			return message("%s to rescue" % ("Enter" if clicks else "Release"), "%d pearl spores are inside your loop." % outcome.rescued)
+			return message("%s to rescue" % ("Enter" if clicks else "Release"), "One pearl spore is inside your loop." if outcome.rescued==1 else "%d pearl spores are inside your loop." % outcome.rescued)
 		if outcome.get("cells_rescued",0)>0:
 			return message("%s to save your cell" % ("Enter" if clicks else "Release"), "This captures the amoeba and releases the blue cell back to your colony.")
 		if outcome.threats > 0:
@@ -151,17 +171,19 @@ static func next_action(run: RefCounted, clicks: bool = false) -> Dictionary:
 	for body in run.enemies:
 		if body.kind == "divider" and not body.daughter and body.split_remaining()<7.0:
 			return message("Divider is about to split", "Two hunters in %ds. Capture the ribbed blue body now, or catch both young hunters together." % ceili(body.split_remaining()),body.id,true)
+	if not harvest.passage.is_empty() and harvest.passage.arrived==0:
+		return message("Let one pearl reach the shore","Protect the arc. Two young must be safe and at least one must finish the swim.")
 	var helpers = run.phages.free_cluster()
 	if helpers!=null and not run.phages.learned:
 		var host = run.phages.nearest_host(run,helpers.nucleus,180.0)
 		if host!=null:
-			return message("Put the tiny phages to work","Drag the silver cluster toward the copper rod. It ruptures after 9s. You can also loop around the bacterium yourself.",host.id)
+			return message("Put the tiny phages to work","Click the silver cluster, then the rod. It bursts in 9s. Or loop the thief now." if clicks else "Drag silver to copper for a burst in 9s. Or loop the thief to collect its food now.",host.id)
 	for body in run.enemies:
 		if body.kind=="bacterium" and body.infection_age>=0.0:
-			return message("Phages are treating the thief · %ds" % ceili(body.infection_remaining()),"Keep collecting food. When the bacterium ruptures, loop around the food it releases.",body.id)
+			return message("Phages are treating the thief · %ds" % ceili(body.infection_remaining()),"%d meal(s) inside. Circle the green food after the burst." % body.stored_food if body.stored_food>0 else "Empty. The burst removes this threat. Keep feeding.",body.id)
 	for body in run.enemies:
 		if body.kind in ["grazer","bacterium"] and body.stored_food > 0 and harvest.nourishment < int(spec.food):
-			return message("Recover the stolen food", "This grazer carries %d food. Enclose its gold center to get that food back before it swims away." % body.stored_food,body.id)
+			return message("Recover the stolen food", "This %s carries %d food. Loop around its center before it swims away." % ["bacterium" if body.kind=="bacterium" else "grazer", body.stored_food],body.id)
 	var food_left := maxi(0,int(spec.food)-harvest.nourishment)
 	if food_left > 0:
 		var event: Dictionary = harvest.HabitatEvents.sample(run)
@@ -205,6 +227,8 @@ static func goals(run: RefCounted) -> Array:
 	if spec.mode == "boss":
 		return ["Collect 3 food to charge each attack.", ["Wait through its inhale; attack during the 16-second exhale.","Break both shields together, or the second within 18 seconds.","Enclose BOTH hearts. They spread farther after each hit."][run.stage_index/4], "Hit 3 times. " + ("Young pairs hatch nearby. Catch them before they reach Mother." if run.stage_index==11 else "Recharge with green food between attacks.")]
 	var result: Array = ["Collect %d green food." % spec.food]
+	if spec.get("escort",false):
+		return result+["Keep 2 of 3 young safe. Loop them or guard them.", "At least 1 must reach the far shore on its own."]
 	match spec.mode:
 		"feed":
 			if harvest.hunter_quota()>0: result.append("Capture %d approaching hunters before leaving." % harvest.hunter_quota())
@@ -226,6 +250,8 @@ static func protection_instruction(boss: RefCounted) -> String:
 
 static func objective_text(run: RefCounted) -> String:
 	var h = run.harvest
+	if not h.passage.is_empty():
+		return "%d/2 safe · %d/1 arrived" % [mini(2,h.objective_count()), mini(1,h.passage.arrived)]
 	if h.final_surge_started:
 		return "%d / %d final hunters captured" % [h.final_surge_captured,h.final_surge_needed]
 	if h.hunter_quota()>0:

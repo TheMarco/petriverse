@@ -13,7 +13,7 @@ static func award(run: RefCounted, id: String) -> bool:
 	var before: int = run.biomass
 	run.bank_food(1)
 	run.score += 150
-	run.mastery_awards.append({"id":id,"stage":run.stage_index,"encounter":run.encounter_key(),"title":FEATS[id].title,"detail":FEATS[id].detail,"food":run.biomass-before})
+	run.mastery_awards.append({"diagram":run.harvest.last_loop.duplicate(true),"id":id,"stage":run.stage_index,"encounter":run.encounter_key(),"title":FEATS[id].title,"detail":FEATS[id].detail,"food":run.biomass-before})
 	return true
 
 static func capture(run: RefCounted, absorbed: Array, poison: int) -> Array:

@@ -38,9 +38,14 @@ func exercise() -> void:
 		cinema.advance(1.0/30.0)
 		game.run.step(1.0/30.0)
 		await process_frame
-		RenderingServer.force_draw(false)
-		if frame in [60,180,300]:
-			root.get_texture().get_image().save_png("res://artifacts/creature-film-"+id+"-%d.png" % frame)
+		if frame in [60,180,300] and DisplayServer.get_name()!="headless":
+			RenderingServer.render_loop_enabled = true
+			await RenderingServer.frame_post_draw
+			RenderingServer.render_loop_enabled = false
+			var path := "res://artifacts/creature-film-"+id+"-%d.png" % frame
+			expect(game.get_viewport().get_texture().get_image().save_png(path)==OK,"Saved "+path)
+		else:
+			RenderingServer.force_draw(false)
 		if frame==90:
 			cinema.toggle_playback()
 			var at: float = cinema.film.elapsed

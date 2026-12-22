@@ -29,11 +29,27 @@ static func seed_food(run: RefCounted) -> void:
 			var body = run.Harvest.Organism.new(run.next_enemy_id, "food", center + Vector2((i - 1) * 16, 0), Vector2.ZERO, float(i))
 			run.enemies.append(body)
 
+static func limit(run: RefCounted) -> int:
+	return 3 if run.lesson_step < 2 else 9
+
+static func practice(run: RefCounted) -> bool:
+	return active(run) and run.lesson_step in [0, 2] and run.harvest.nourishment >= limit(run)
+
+static func accept_practice(run: RefCounted) -> bool:
+	if not practice(run) or run.selection.active or not run.clots.is_empty():
+		return false
+	run.enemies.clear()
+	run.lesson_nodes.clear()
+	run.lesson_step += 1
+	return true
+
 static func record(run: RefCounted, result: Dictionary) -> void:
 	if not active(run) or result.get("raw_food", 0) == 0 or not run.enemies.is_empty():
 		return
 	var count: int = result.nodes.size()
-	if (run.lesson_step == 0 and count in [3, 4]) or (run.lesson_step == 2 and count >= 6):
+	# The first miss offers a free demonstration. Clearing it in any
+	# number of loops also advances, so a learner can never be trapped.
+	if result.get("practice", false) or (run.lesson_step == 0 and count in [3, 4]) or (run.lesson_step == 2 and count >= 6 and result.raw_food == 6):
 		run.lesson_nodes = result.nodes.duplicate()
 		run.lesson_step += 1
 
@@ -61,6 +77,9 @@ static func instruction(run: RefCounted, clicks: bool) -> Dictionary:
 	elif run.lesson_step == 2:
 		title = "Try a wider capture"
 		detail = "Drag through 1 to 6 to surround both food clusters. Return to 1, then release."
+	if practice(run):
+		title = "Practice a triangle" if run.lesson_step == 0 else "Practice a wide loop"
+		detail = "Food already saved. Follow the numbers for free practice, or press Enter to continue." if run.clots.is_empty() else "Food already saved. Watch your cells return for free practice."
 	if clicks:
 		detail = detail.replace("Drag", "Click").replace("then release", "then press Enter")
 	return {"title":title, "detail":detail, "target":-1, "urgent":false}

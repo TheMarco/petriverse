@@ -1,0 +1,417 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Living anatomy · Petriverse</title>
+<style>
+:root{--paper:#f7f5ec;--ink:#152e2b;--green:#15564c;--night:#071922;--mint:#afe3d9;--rule:#c3d0c7;--book:'Iowan Old Style',Palatino,Georgia,serif}
+*{box-sizing:border-box}body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.55 -apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif}
+header{color:var(--paper);background:var(--night)}
+.wrap,main,footer{width:min(1380px,90%);margin:auto}nav,.filter,.links,footer{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px}
+nav{padding:22px 0;border-bottom:1px solid #a1ddd52b}a{color:var(--green);text-underline-offset:4px;text-decoration-color:#78a698}a:hover,summary:hover{color:#985329}header a,header a:hover{color:var(--mint)}
+.intro{display:grid;grid-template-columns:1fr 1fr;gap:6%;align-items:center;padding:48px 0 58px}h1,h2,p{margin:0}h1,h2{font:normal clamp(55px,6vw,96px)/1 var(--book);letter-spacing:-.05em}em{color:var(--mint)}
+.intro p{max-width:57ch;color:#d6e4e6}.filter{padding:26px 0}.filter label,output,.meta,.links,footer,nav{font-size:14px}
+.filter label{display:flex;gap:14px;align-items:center}input{font:inherit;font-size:16px;border:1px solid #92aaa2;border-radius:5px;background:transparent;color:inherit;padding:11px 14px;width:min(360px,70vw)}
+#gallery{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,235px),1fr));gap:36px 20px}
+article{min-width:0;border-bottom:1px solid var(--rule);padding-bottom:16px}
+button{display:block;position:relative;width:100%;padding:0;color:var(--mint);overflow:hidden;background:var(--night);border:0;border-radius:8px;cursor:pointer;text-align:left}
+button img{width:100%;display:block;height:auto}button span{display:flex;justify-content:space-between;align-items:center;padding:8px 14px 11px;color:var(--paper);font-size:13px}button b{color:var(--mint);font-weight:normal}button:hover b{text-decoration:underline}
+input:focus-visible,button:focus-visible,a:focus-visible,summary:focus-visible{outline:3px solid #d6872e;outline-offset:3px}
+h2{font-size:26px;margin:16px 0 7px;line-height:1.07;letter-spacing:-.03em}
+.meta,details{color:#44615b;font-size:14px}details{margin-top:6px}summary{color:var(--green);cursor:pointer}details p{margin:6px 0}.links{margin-top:13px;justify-content:flex-start;gap:22px}.links a{font-weight:600}
+footer{padding:30px 0 48px}main>details{margin:0 0 24px;border-bottom:1px solid var(--rule);padding-bottom:17px}main>details p{max-width:85ch}
+@media(max-width:700px){.intro{display:block;padding:30px 0}.intro p{margin-top:18px}.filter{padding-bottom:14px}.filter label{width:100%}input{flex:1;min-width:0}#gallery{grid-template-columns:repeat(2,minmax(0,1fr));gap:22px 12px}h2{font-size:21px}.meta,.links,details{font-size:13px}.links{gap:5px 12px}button span{font-size:12px;padding:5px 7px 8px}}
+@media(max-width:380px){#gallery{grid-template-columns:1fr}}
+</style></head><body>
+<header id="start"><div class="wrap">
+<nav><a href="../index.html#now">← Petriverse &nbsp; / &nbsp; Under the lens</a><a href="../Motion-studies.mp4">Watch the motion studies &nbsp; ↗</a></nav>
+<div class="intro"><h1>Living <em>anatomy</em></h1><p>Explore 50 creatures from the dish and pond. Select a picture to switch between two poses captured in Godot with the camera held still. The silver phage docks. The others fold as they’re captured.</p></div>
+</div></header>
+<main>
+<div class="filter"><label for="search">Find a rig <input type="search" id="search" placeholder="Creature or action" autocomplete="off"></label><output id="count" for="search" aria-live="polite">50 of 50</output></div>
+<details><summary>Opening a rig in Blender or Godot</summary>
+<p>Open a Blender file and press Play to see the idle cycle. Turn on Show Overlays to see the bones. Choose a different action on the armature in the Action Editor. The other actions are stored on muted tracks in the NLA Editor.</p>
+<p>The GLBs carry the game meshes, weights, shape keys and bone animations. The game supplies the materials and blends in the shape keys. Use the Blender files for the packed artwork.</p></details>
+<div id="gallery">
+<article id="amoeba">
+<button type="button" data-mode="Capture" aria-label="Show Capture pose for Amber amoeba">
+<img loading="lazy" src="views/amoeba-0.png" alt="Amber amoeba" width="640" height="640">
+<span><strong>Idle</strong><b>Capture ⇄</b></span></button>
+<h2>Amber amoeba</h2><p class="meta">15 bones &nbsp;·&nbsp; 8 clips</p>
+<details><summary>Engulf &amp; other actions</summary><p>Capture · Die · Engulf · Feed · Idle · Recoil · Strike · Swim</p></details>
+<div class="links"><a href="amoeba.blend" download aria-label="Download Amber amoeba for Blender">Blender ↓</a><a href="../../../prototype/assets/specimens/amoeba.glb" download aria-label="Download Amber amoeba GLB">GLB ↓</a></div></article>
+<article id="amber_nautilus">
+<button type="button" data-mode="Capture" aria-label="Show Capture pose for Amber nautilus">
+<img loading="lazy" src="views/amber_nautilus-0.png" alt="Amber nautilus" width="640" height="640">
+<span><strong>Idle</strong><b>Capture ⇄</b></span></button>
+<h2>Amber nautilus</h2><p class="meta">15 bones &nbsp;·&nbsp; 8 clips</p>
+<details><summary>Fracture &amp; other actions</summary><p>Capture · Die · Feed · Fracture · Idle · Recoil · Strike · Swim</p></details>
+<div class="links"><a href="amber_nautilus.blend" download aria-label="Download Amber nautilus for Blender">Blender ↓</a><a href="../../../prototype/assets/specimens/amber_nautilus.glb" download aria-label="Download Amber nautilus GLB">GLB ↓</a></div></article>
+<article id="bell_bud">
+<button type="button" data-mode="Capture" aria-label="Show Capture pose for Bell bud">
+<img loading="lazy" src="views/bell_bud-0.png" alt="Bell bud" width="640" height="640">
+<span><strong>Idle</strong><b>Capture ⇄</b></span></button>
+<h2>Bell bud</h2><p class="meta">17 bones &nbsp;·&nbsp; 8 clips</p>
+<details><summary>Inhale &amp; other actions</summary><p>Capture · Die · Feed · Idle · Inhale · Recoil · Strike · Swim</p></details>
+<div class="links"><a href="bell_bud.blend" download aria-label="Download Bell bud for Blender">Blender ↓</a><a href="../../../prototype/assets/specimens/bell_bud.glb" download aria-label="Download Bell bud GLB">GLB ↓</a></div></article>
+<article id="bellwether">
+<button type="button" data-mode="Capture" aria-label="Show Capture pose for Bellwether">
+<img loading="lazy" src="views/bellwether-0.png" alt="Bellwether" width="640" height="640">
+<span><strong>Idle</strong><b>Capture ⇄</b></span></button>
+<h2>Bellwether</h2><p class="meta">21 bones &nbsp;·&nbsp; 8 clips</p>
+<details><summary>Inhale &amp; other actions</summary><p>Capture · Die · Feed · Idle · Inhale · Recoil · Strike · Swim</p></details>
+<div class="links"><a href="bellwether.blend" download aria-label="Download Bellwether for Blender">Blender ↓</a><a href="../../../prototype/assets/specimens/bellwether.glb" download aria-label="Download Bellwether GLB">GLB ↓</a></div></article>
+<article id="bramble_cyst">
+<button type="button" data-mode="Capture" aria-label="Show Capture pose for Bramble cyst">
+<img loading="lazy" src="views/bramble_cyst-0.png" alt="Bramble cyst" width="640" height="640">
+<span><strong>Idle</strong><b>Capture ⇄</b></span></button>
+<h2>Bramble cyst</h2><p class="meta">19 bones &nbsp;·&nbsp; 8 clips</p>
+<details><summary>Flare &amp; other actions</summary><p>Capture · Die · Feed · Flare · Idle · Recoil · Strike · Swim</p></details>
+<div class="links"><a href="bramble_cyst.blend" download aria-label="Download Bramble cyst for Blender">Blender ↓</a><a href="../../../prototype/assets/specimens/bramble_cyst.glb" download aria-label="Download Bramble cyst GLB">GLB ↓</a></div></article>
+<article id="centric">
+<button type="button" data-mode="Capture" aria-label="Show Capture pose for Centric diatom">
+<img loading="lazy" src="views/centric-0.png" alt="Centric diatom" width="640" height="640">
+<span><strong>Idle</strong><b>Capture ⇄</b></span></button>
+<h2>Centric diatom</h2><p class="meta">21 bones &nbsp;·&nbsp; 8 clips</p>
+<details><summary>Lunge &amp; other actions</summary><p>Capture · Die · Feed · Idle · Lunge · Recoil · Strike · Swim</p></details>
+<div class="links"><a href="centric.blend" download aria-label="Download Centric diatom for Blender">Blender ↓</a><a href="../../../prototype/assets/specimens/centric.glb" download aria-label="Download Centric diatom GLB">GLB ↓</a></div></article>
+<article id="chalice_grazer">
+<button type="button" data-mode="Capture" aria-label="Show Capture pose for Chalice grazer">
+<img loading="lazy" src="views/chalice_grazer-0.png" alt="Chalice grazer" width="640" height="640">
+<span><strong>Idle</strong><b>Capture ⇄</b></span></button>
+<h2>Chalice grazer</h2><p class="meta">8 bones &nbsp;·&nbsp; 8 clips</p>
+<details><summary>Filter &amp; other actions</summary><p>Capture · Die · Feed · Filter · Idle · Recoil · Strike · Swim</p></details>
+<div class="links"><a href="chalice_grazer.blend" download aria-label="Download Chalice grazer for Blender">Blender ↓</a><a href="../../../prototype/assets/specimens/chalice_grazer.glb" download aria-label="Download Chalice grazer GLB">GLB ↓</a></div></article>
+<article id="cell">
+<button type="button" data-mode="Capture" aria-label="Show Capture pose for Colony cell">
+<img loading="lazy" src="views/cell-0.png" alt="Colony cell" width="640" height="640">
+<span><strong>Idle</strong><b>Capture ⇄</b></span></button>
+<h2>Colony cell</h2><p class="meta">7 bones &nbsp;·&nbsp; 8 clips</p>
+<details><summary>Fuse &amp; other actions</summary><p>Capture · Die · Feed · Fuse · Idle · Recoil · Strike · Swim</p></details>
+<div class="links"><a href="cell.blend" download aria-label="Download Colony cell for Blender">Blender ↓</a><a href="../../../prototype/assets/specimens/cell.glb" download aria-label="Download Colony cell GLB">GLB ↓</a></div></article>
+<article id="comb_grazer">
+<button type="button" data-mode="Capture" aria-label="Show Capture pose for Comb grazer">
+<img loading="lazy" src="views/comb_grazer-0.png" alt="Comb grazer" width="640" height="640">
+<span><strong>Idle</strong><b>Capture ⇄</b></span></button>
+<h2>Comb grazer</h2><p class="meta">8 bones &nbsp;·&nbsp; 8 clips</p>
+<details><summary>Filter &amp; other actions</summary><p>Capture · Die · Feed · Filter · Idle · Recoil · Strike · Swim</p></details>
+<div class="links"><a href="comb_grazer.blend" download aria-label="Download Comb grazer for Blender">Blender ↓</a><a href="../../../prototype/assets/specimens/comb_grazer.glb" download aria-label="Download Comb grazer GLB">GLB ↓</a></div></article>
+<article id="comet_spore">
+<button type="button" data-mode="Capture" aria-label="Show Capture pose for Comet spore">
+<img loading="lazy" src="views/comet_spore-0.png" alt="Comet spore" width="640" height="640">
+<span><strong>Idle</strong><b>Capture ⇄</b></span></button>
+<h2>Comet spore</h2><p class="meta">8 bones &nbsp;·&nbsp; 8 clips</p>
+<details><summary>Bloom &amp; other actions</summary><p>Bloom · Capture · Die · Feed · Idle · Recoil · Strike · Swim</p></details>
+<div class="links"><a href="comet_spore.blend" download aria-label="Download Comet spore for Blender">Blender ↓</a><a href="../../../prototype/assets/specimens/comet_spore.glb" download aria-label="Download Comet spore GLB">GLB ↓</a></div></article>
+<article id="copper">
+<button type="button" data-mode="Capture" aria-label="Show Capture pose for Copper bacterium">
+<img loading="lazy" src="views/copper-0.png" alt="Copper bacterium" width="640" height="640">
+<span><strong>Idle</strong><b>Capture ⇄</b></span></button>
+<h2>Copper bacterium</h2><p class="meta">8 bones &nbsp;·&nbsp; 8 clips</p>
+<details><summary>Inflate &amp; other actions</summary><p>Capture · Die · Feed · Idle · Inflate · Recoil · Strike · Swim</p></details>
+<div class="links"><a href="copper.blend" download aria-label="Download Copper bacterium for Blender">Blender ↓</a><a href="../../../prototype/assets/specimens/copper.glb" download aria-label="Download Copper bacterium GLB">GLB ↓</a></div></article>
+<article id="parasite">
+<button type="button" data-mode="Capture" aria-label="Show Capture pose for Coral parasite">
+<img loading="lazy" src="views/parasite-0.png" alt="Coral parasite" width="640" height="640">
+<span><strong>Idle</strong><b>Capture ⇄</b></span></button>
+<h2>Coral parasite</h2><p class="meta">8 bones &nbsp;·&nbsp; 8 clips</p>
+<details><summary>Lunge &amp; other actions</summary><p>Capture · Die · Feed · Idle · Lunge · Recoil · Strike · Swim</p></details>
+<div class="links"><a href="parasite.blend" download aria-label="Download Coral parasite for Blender">Blender ↓</a><a href="../../../prototype/assets/specimens/parasite.glb" download aria-label="Download Coral parasite GLB">GLB ↓</a></div></article>
+<article id="crown_cyst">
+<button type="button" data-mode="Capture" aria-label="Show Capture pose for Crown cyst">
+<img loading="lazy" src="views/crown_cyst-0.png" alt="Crown cyst" width="640" height="640">
+<span><strong>Idle</strong><b>Capture ⇄</b></span></button>
+<h2>Crown cyst</h2><p class="meta">13 bones &nbsp;·&nbsp; 8 clips</p>
+<details><summary>Flare &amp; other actions</summary><p>Capture · Die · Feed · Flare · Idle · Recoil · Strike · Swim</p></details>
+<div class="links"><a href="crown_cyst.blend" download aria-label="Download Crown cyst for Blender">Blender ↓</a><a href="../../../prototype/assets/specimens/crown_cyst.glb" download aria-label="Download Crown cyst GLB">GLB ↓</a></div></article>
+<article id="crown_rotifer">
+<button type="button" data-mode="Capture" aria-label="Show Capture pose for Crown rotifer">
+<img loading="lazy" src="views/crown_rotifer-0.png" alt="Crown rotifer" width="640" height="640">
+<span><strong>Idle</strong><b>Capture ⇄</b></span></button>
+<h2>Crown rotifer</h2><p class="meta">8 bones &nbsp;·&nbsp; 8 clips</p>
+<details><summary>Filter &amp; other actions</summary><p>Capture · Die · Feed · Filter · Idle · Recoil · Strike · Swim</p></details>
+<div class="links"><a href="crown_rotifer.blend" download aria-label="Download Crown rotifer for Blender">Blender ↓</a><a href="../../../prototype/assets/specimens/crown_rotifer.glb" download aria-label="Download Crown rotifer GLB">GLB ↓</a></div></article>
+<article id="food">
+<button type="button" data-mode="Capture" aria-label="Show Capture pose for Desmid">
+<img loading="lazy" src="views/food-0.png" alt="Desmid" width="640" height="640">
+<span><strong>Idle</strong><b>Capture ⇄</b></span></button>
+<h2>Desmid</h2><p class="meta">7 bones &nbsp;·&nbsp; 8 clips</p>
+<details><summary>Bloom &amp; other actions</summary><p>Bloom · Capture · Die · Feed · Idle · Recoil · Strike · Swim</p></details>
+<div class="links"><a href="food.blend" download aria-label="Download Desmid for Blender">Blender ↓</a><a href="../../../prototype/assets/specimens/food.glb" download aria-label="Download Desmid GLB">GLB ↓</a></div></article>
+<article id="divider">
+<button type="button" data-mode="Capture" aria-label="Show Capture pose for Divider">
+<img loading="lazy" src="views/divider-0.png" alt="Divider" width="640" height="640">
+<span><strong>Idle</strong><b>Capture ⇄</b></span></button>
+<h2>Divider</h2><p class="meta">8 bones &nbsp;·&nbsp; 8 clips</p>
+<details><summary>Divide &amp; other actions</summary><p>Capture · Die · Divide · Feed · Idle · Recoil · Strike · Swim</p></details>
+<div class="links"><a href="divider.blend" download aria-label="Download Divider for Blender">Blender ↓</a><a href="../../../prototype/assets/specimens/divider.glb" download aria-label="Download Divider GLB">GLB ↓</a></div></article>
+<article id="drifter">
+<button type="button" data-mode="Capture" aria-label="Show Capture pose for Drifter">
+<img loading="lazy" src="views/drifter-0.png" alt="Drifter" width="640" height="640">
+<span><strong>Idle</strong><b>Capture ⇄</b></span></button>
+<h2>Drifter</h2><p class="meta">8 bones &nbsp;·&nbsp; 8 clips</p>
+<details><summary>Lunge &amp; other actions</summary><p>Capture · Die · Feed · Idle · Lunge · Recoil · Strike · Swim</p></details>
+<div class="links"><a href="drifter.blend" download aria-label="Download Drifter for Blender">Blender ↓</a><a href="../../../prototype/assets/specimens/drifter.glb" download aria-label="Download Drifter GLB">GLB ↓</a></div></article>
+<article id="grazer">
+<button type="button" data-mode="Capture" aria-label="Show Capture pose for Fan grazer">
+<img loading="lazy" src="views/grazer-0.png" alt="Fan grazer" width="640" height="640">
+<span><strong>Idle</strong><b>Capture ⇄</b></span></button>
+<h2>Fan grazer</h2><p class="meta">8 bones &nbsp;·&nbsp; 8 clips</p>
+<details><summary>Filter &amp; other actions</summary><p>Capture · Die · Feed · Filter · Idle · Recoil · Strike · Swim</p></details>
+<div class="links"><a href="grazer.blend" download aria-label="Download Fan grazer for Blender">Blender ↓</a><a href="../../../prototype/assets/specimens/grazer.glb" download aria-label="Download Fan grazer GLB">GLB ↓</a></div></article>
+<article id="fern_desmid">
+<button type="button" data-mode="Capture" aria-label="Show Capture pose for Fern desmid">
+<img loading="lazy" src="views/fern_desmid-0.png" alt="Fern desmid" width="640" height="640">
+<span><strong>Idle</strong><b>Capture ⇄</b></span></button>
+<h2>Fern desmid</h2><p class="meta">17 bones &nbsp;·&nbsp; 8 clips</p>
+<details><summary>Bloom &amp; other actions</summary><p>Bloom · Capture · Die · Feed · Idle · Recoil · Strike · Swim</p></details>
+<div class="links"><a href="fern_desmid.blend" download aria-label="Download Fern desmid for Blender">Blender ↓</a><a href="../../../prototype/assets/specimens/fern_desmid.glb" download aria-label="Download Fern desmid GLB">GLB ↓</a></div></article>
+<article id="glass_harp">
+<button type="button" data-mode="Capture" aria-label="Show Capture pose for Glass Harp">
+<img loading="lazy" src="views/glass_harp-0.png" alt="Glass Harp" width="640" height="640">
+<span><strong>Idle</strong><b>Capture ⇄</b></span></button>
+<h2>Glass Harp</h2><p class="meta">8 bones &nbsp;·&nbsp; 8 clips</p>
+<details><summary>Bloom &amp; other actions</summary><p>Bloom · Capture · Die · Feed · Idle · Recoil · Strike · Swim</p></details>
+<div class="links"><a href="glass_harp.blend" download aria-label="Download Glass Harp for Blender">Blender ↓</a><a href="../../../prototype/assets/specimens/glass_harp.glb" download aria-label="Download Glass Harp GLB">GLB ↓</a></div></article>
+<article id="regent">
+<button type="button" data-mode="Capture" aria-label="Show Capture pose for Glass Regent">
+<img loading="lazy" src="views/regent-0.png" alt="Glass Regent" width="640" height="640">
+<span><strong>Idle</strong><b>Capture ⇄</b></span></button>
+<h2>Glass Regent</h2><p class="meta">13 bones &nbsp;·&nbsp; 8 clips</p>
+<details><summary>Unseal &amp; other actions</summary><p>Capture · Die · Feed · Idle · Recoil · Strike · Swim · Unseal</p></details>
+<div class="links"><a href="regent.blend" download aria-label="Download Glass Regent for Blender">Blender ↓</a><a href="../../../prototype/assets/specimens/regent.glb" download aria-label="Download Glass Regent GLB">GLB ↓</a></div></article>
+<article id="glasswing_spore">
+<button type="button" data-mode="Capture" aria-label="Show Capture pose for Glasswing spore">
+<img loading="lazy" src="views/glasswing_spore-0.png" alt="Glasswing spore" width="640" height="640">
+<span><strong>Idle</strong><b>Capture ⇄</b></span></button>
+<h2>Glasswing spore</h2><p class="meta">7 bones &nbsp;·&nbsp; 8 clips</p>
+<details><summary>Bloom &amp; other actions</summary><p>Bloom · Capture · Die · Feed · Idle · Recoil · Strike · Swim</p></details>
+<div class="links"><a href="glasswing_spore.blend" download aria-label="Download Glasswing spore for Blender">Blender ↓</a><a href="../../../prototype/assets/specimens/glasswing_spore.glb" download aria-label="Download Glasswing spore GLB">GLB ↓</a></div></article>
+<article id="glowdrift">
+<button type="button" data-mode="Capture" aria-label="Show Capture pose for Glowdrift">
+<img loading="lazy" src="views/glowdrift-0.png" alt="Glowdrift" width="640" height="640">
+<span><strong>Idle</strong><b>Capture ⇄</b></span></button>
+<h2>Glowdrift</h2><p class="meta">8 bones &nbsp;·&nbsp; 8 clips</p>
+<details><summary>Bloom &amp; other actions</summary><p>Bloom · Capture · Die · Feed · Idle · Recoil · Strike · Swim</p></details>
+<div class="links"><a href="glowdrift.blend" download aria-label="Download Glowdrift for Blender">Blender ↓</a><a href="../../../prototype/assets/specimens/glowdrift.glb" download aria-label="Download Glowdrift GLB">GLB ↓</a></div></article>
+<article id="hourglass_divider">
+<button type="button" data-mode="Capture" aria-label="Show Capture pose for Hourglass divider">
+<img loading="lazy" src="views/hourglass_divider-0.png" alt="Hourglass divider" width="640" height="640">
+<span><strong>Idle</strong><b>Capture ⇄</b></span></button>
+<h2>Hourglass divider</h2><p class="meta">8 bones &nbsp;·&nbsp; 8 clips</p>
+<details><summary>Divide &amp; other actions</summary><p>Capture · Die · Divide · Feed · Idle · Recoil · Strike · Swim</p></details>
+<div class="links"><a href="hourglass_divider.blend" download aria-label="Download Hourglass divider for Blender">Blender ↓</a><a href="../../../prototype/assets/specimens/hourglass_divider.glb" download aria-label="Download Hourglass divider GLB">GLB ↓</a></div></article>
+<article id="lace_parasite">
+<button type="button" data-mode="Capture" aria-label="Show Capture pose for Lace parasite">
+<img loading="lazy" src="views/lace_parasite-0.png" alt="Lace parasite" width="640" height="640">
+<span><strong>Idle</strong><b>Capture ⇄</b></span></button>
+<h2>Lace parasite</h2><p class="meta">11 bones &nbsp;·&nbsp; 8 clips</p>
+<details><summary>Lunge &amp; other actions</summary><p>Capture · Die · Feed · Idle · Lunge · Recoil · Strike · Swim</p></details>
+<div class="links"><a href="lace_parasite.blend" download aria-label="Download Lace parasite for Blender">Blender ↓</a><a href="../../../prototype/assets/specimens/lace_parasite.glb" download aria-label="Download Lace parasite GLB">GLB ↓</a></div></article>
+<article id="lantern_grazer">
+<button type="button" data-mode="Capture" aria-label="Show Capture pose for Lantern grazer">
+<img loading="lazy" src="views/lantern_grazer-0.png" alt="Lantern grazer" width="640" height="640">
+<span><strong>Idle</strong><b>Capture ⇄</b></span></button>
+<h2>Lantern grazer</h2><p class="meta">8 bones &nbsp;·&nbsp; 8 clips</p>
+<details><summary>Filter &amp; other actions</summary><p>Capture · Die · Feed · Filter · Idle · Recoil · Strike · Swim</p></details>
+<div class="links"><a href="lantern_grazer.blend" download aria-label="Download Lantern grazer for Blender">Blender ↓</a><a href="../../../prototype/assets/specimens/lantern_grazer.glb" download aria-label="Download Lantern grazer GLB">GLB ↓</a></div></article>
+<article id="moonlace">
+<button type="button" data-mode="Capture" aria-label="Show Capture pose for Moonlace">
+<img loading="lazy" src="views/moonlace-0.png" alt="Moonlace" width="640" height="640">
+<span><strong>Idle</strong><b>Capture ⇄</b></span></button>
+<h2>Moonlace</h2><p class="meta">11 bones &nbsp;·&nbsp; 8 clips</p>
+<details><summary>Bloom &amp; other actions</summary><p>Bloom · Capture · Die · Feed · Idle · Recoil · Strike · Swim</p></details>
+<div class="links"><a href="moonlace.blend" download aria-label="Download Moonlace for Blender">Blender ↓</a><a href="../../../prototype/assets/specimens/moonlace.glb" download aria-label="Download Moonlace GLB">GLB ↓</a></div></article>
+<article id="mother">
+<button type="button" data-mode="Capture" aria-label="Show Capture pose for Mother">
+<img loading="lazy" src="views/mother-0.png" alt="Mother" width="640" height="640">
+<span><strong>Idle</strong><b>Capture ⇄</b></span></button>
+<h2>Mother</h2><p class="meta">19 bones &nbsp;·&nbsp; 8 clips</p>
+<details><summary>Nourish &amp; other actions</summary><p>Capture · Die · Feed · Idle · Nourish · Recoil · Strike · Swim</p></details>
+<div class="links"><a href="mother.blend" download aria-label="Download Mother for Blender">Blender ↓</a><a href="../../../prototype/assets/specimens/mother.glb" download aria-label="Download Mother GLB">GLB ↓</a></div></article>
+<article id="needle_hunter">
+<button type="button" data-mode="Capture" aria-label="Show Capture pose for Needle hunter">
+<img loading="lazy" src="views/needle_hunter-0.png" alt="Needle hunter" width="640" height="640">
+<span><strong>Idle</strong><b>Capture ⇄</b></span></button>
+<h2>Needle hunter</h2><p class="meta">8 bones &nbsp;·&nbsp; 8 clips</p>
+<details><summary>Lunge &amp; other actions</summary><p>Capture · Die · Feed · Idle · Lunge · Recoil · Strike · Swim</p></details>
+<div class="links"><a href="needle_hunter.blend" download aria-label="Download Needle hunter for Blender">Blender ↓</a><a href="../../../prototype/assets/specimens/needle_hunter.glb" download aria-label="Download Needle hunter GLB">GLB ↓</a></div></article>
+<article id="spore">
+<button type="button" data-mode="Capture" aria-label="Show Capture pose for Pearl spore">
+<img loading="lazy" src="views/spore-0.png" alt="Pearl spore" width="640" height="640">
+<span><strong>Idle</strong><b>Capture ⇄</b></span></button>
+<h2>Pearl spore</h2><p class="meta">13 bones &nbsp;·&nbsp; 8 clips</p>
+<details><summary>Bloom &amp; other actions</summary><p>Bloom · Capture · Die · Feed · Idle · Recoil · Strike · Swim</p></details>
+<div class="links"><a href="spore.blend" download aria-label="Download Pearl spore for Blender">Blender ↓</a><a href="../../../prototype/assets/specimens/spore.glb" download aria-label="Download Pearl spore GLB">GLB ↓</a></div></article>
+<article id="pennate">
+<button type="button" data-mode="Capture" aria-label="Show Capture pose for Pennate diatom">
+<img loading="lazy" src="views/pennate-0.png" alt="Pennate diatom" width="640" height="640">
+<span><strong>Idle</strong><b>Capture ⇄</b></span></button>
+<h2>Pennate diatom</h2><p class="meta">8 bones &nbsp;·&nbsp; 8 clips</p>
+<details><summary>Lunge &amp; other actions</summary><p>Capture · Die · Feed · Idle · Lunge · Recoil · Strike · Swim</p></details>
+<div class="links"><a href="pennate.blend" download aria-label="Download Pennate diatom for Blender">Blender ↓</a><a href="../../../prototype/assets/specimens/pennate.glb" download aria-label="Download Pennate diatom GLB">GLB ↓</a></div></article>
+<article id="pond_amoeba">
+<button type="button" data-mode="Capture" aria-label="Show Capture pose for Pond amoeba">
+<img loading="lazy" src="views/pond_amoeba-0.png" alt="Pond amoeba" width="640" height="640">
+<span><strong>Idle</strong><b>Capture ⇄</b></span></button>
+<h2>Pond amoeba</h2><p class="meta">15 bones &nbsp;·&nbsp; 8 clips</p>
+<details><summary>Engulf &amp; other actions</summary><p>Capture · Die · Engulf · Feed · Idle · Recoil · Strike · Swim</p></details>
+<div class="links"><a href="pond_amoeba.blend" download aria-label="Download Pond amoeba for Blender">Blender ↓</a><a href="../../../prototype/assets/specimens/pond_amoeba.glb" download aria-label="Download Pond amoeba GLB">GLB ↓</a></div></article>
+<article id="ciliate">
+<button type="button" data-mode="Capture" aria-label="Show Capture pose for Pond ciliate">
+<img loading="lazy" src="views/ciliate-0.png" alt="Pond ciliate" width="640" height="640">
+<span><strong>Idle</strong><b>Capture ⇄</b></span></button>
+<h2>Pond ciliate</h2><p class="meta">8 bones &nbsp;·&nbsp; 8 clips</p>
+<details><summary>Lunge &amp; other actions</summary><p>Capture · Die · Feed · Idle · Lunge · Recoil · Strike · Swim</p></details>
+<div class="links"><a href="ciliate.blend" download aria-label="Download Pond ciliate for Blender">Blender ↓</a><a href="../../../prototype/assets/specimens/ciliate.glb" download aria-label="Download Pond ciliate GLB">GLB ↓</a></div></article>
+<article id="prism_hunter">
+<button type="button" data-mode="Capture" aria-label="Show Capture pose for Prism hunter">
+<img loading="lazy" src="views/prism_hunter-0.png" alt="Prism hunter" width="640" height="640">
+<span><strong>Idle</strong><b>Capture ⇄</b></span></button>
+<h2>Prism hunter</h2><p class="meta">9 bones &nbsp;·&nbsp; 8 clips</p>
+<details><summary>Fracture &amp; other actions</summary><p>Capture · Die · Feed · Fracture · Idle · Recoil · Strike · Swim</p></details>
+<div class="links"><a href="prism_hunter.blend" download aria-label="Download Prism hunter for Blender">Blender ↓</a><a href="../../../prototype/assets/specimens/prism_hunter.glb" download aria-label="Download Prism hunter GLB">GLB ↓</a></div></article>
+<article id="ribbon_divider">
+<button type="button" data-mode="Capture" aria-label="Show Capture pose for Ribbon divider">
+<img loading="lazy" src="views/ribbon_divider-0.png" alt="Ribbon divider" width="640" height="640">
+<span><strong>Idle</strong><b>Capture ⇄</b></span></button>
+<h2>Ribbon divider</h2><p class="meta">8 bones &nbsp;·&nbsp; 8 clips</p>
+<details><summary>Divide &amp; other actions</summary><p>Capture · Die · Divide · Feed · Idle · Recoil · Strike · Swim</p></details>
+<div class="links"><a href="ribbon_divider.blend" download aria-label="Download Ribbon divider for Blender">Blender ↓</a><a href="../../../prototype/assets/specimens/ribbon_divider.glb" download aria-label="Download Ribbon divider GLB">GLB ↓</a></div></article>
+<article id="ribbon_hunter">
+<button type="button" data-mode="Capture" aria-label="Show Capture pose for Ribbon hunter">
+<img loading="lazy" src="views/ribbon_hunter-0.png" alt="Ribbon hunter" width="640" height="640">
+<span><strong>Idle</strong><b>Capture ⇄</b></span></button>
+<h2>Ribbon hunter</h2><p class="meta">8 bones &nbsp;·&nbsp; 8 clips</p>
+<details><summary>Lunge &amp; other actions</summary><p>Capture · Die · Feed · Idle · Lunge · Recoil · Strike · Swim</p></details>
+<div class="links"><a href="ribbon_hunter.blend" download aria-label="Download Ribbon hunter for Blender">Blender ↓</a><a href="../../../prototype/assets/specimens/ribbon_hunter.glb" download aria-label="Download Ribbon hunter GLB">GLB ↓</a></div></article>
+<article id="sail_spore">
+<button type="button" data-mode="Capture" aria-label="Show Capture pose for Sail spore">
+<img loading="lazy" src="views/sail_spore-0.png" alt="Sail spore" width="640" height="640">
+<span><strong>Idle</strong><b>Capture ⇄</b></span></button>
+<h2>Sail spore</h2><p class="meta">7 bones &nbsp;·&nbsp; 8 clips</p>
+<details><summary>Bloom &amp; other actions</summary><p>Bloom · Capture · Die · Feed · Idle · Recoil · Strike · Swim</p></details>
+<div class="links"><a href="sail_spore.blend" download aria-label="Download Sail spore for Blender">Blender ↓</a><a href="../../../prototype/assets/specimens/sail_spore.glb" download aria-label="Download Sail spore GLB">GLB ↓</a></div></article>
+<article id="shellback">
+<button type="button" data-mode="Capture" aria-label="Show Capture pose for Shellback">
+<img loading="lazy" src="views/shellback-0.png" alt="Shellback" width="640" height="640">
+<span><strong>Idle</strong><b>Capture ⇄</b></span></button>
+<h2>Shellback</h2><p class="meta">17 bones &nbsp;·&nbsp; 8 clips</p>
+<details><summary>Fracture &amp; other actions</summary><p>Capture · Die · Feed · Fracture · Idle · Recoil · Strike · Swim</p></details>
+<div class="links"><a href="shellback.blend" download aria-label="Download Shellback for Blender">Blender ↓</a><a href="../../../prototype/assets/specimens/shellback.glb" download aria-label="Download Shellback GLB">GLB ↓</a></div></article>
+<article id="warden">
+<button type="button" data-mode="Capture" aria-label="Show Capture pose for Shield organism">
+<img loading="lazy" src="views/warden-0.png" alt="Shield organism" width="640" height="640">
+<span><strong>Idle</strong><b>Capture ⇄</b></span></button>
+<h2>Shield organism</h2><p class="meta">13 bones &nbsp;·&nbsp; 8 clips</p>
+<details><summary>Unseal &amp; other actions</summary><p>Capture · Die · Feed · Idle · Recoil · Strike · Swim · Unseal</p></details>
+<div class="links"><a href="warden.blend" download aria-label="Download Shield organism for Blender">Blender ↓</a><a href="../../../prototype/assets/specimens/warden.glb" download aria-label="Download Shield organism GLB">GLB ↓</a></div></article>
+<article id="sieve_alga">
+<button type="button" data-mode="Capture" aria-label="Show Capture pose for Sieve alga">
+<img loading="lazy" src="views/sieve_alga-0.png" alt="Sieve alga" width="640" height="640">
+<span><strong>Idle</strong><b>Capture ⇄</b></span></button>
+<h2>Sieve alga</h2><p class="meta">13 bones &nbsp;·&nbsp; 8 clips</p>
+<details><summary>Bloom &amp; other actions</summary><p>Bloom · Capture · Die · Feed · Idle · Recoil · Strike · Swim</p></details>
+<div class="links"><a href="sieve_alga.blend" download aria-label="Download Sieve alga for Blender">Blender ↓</a><a href="../../../prototype/assets/specimens/sieve_alga.glb" download aria-label="Download Sieve alga GLB">GLB ↓</a></div></article>
+<article id="phage">
+<button type="button" data-mode="Dock" aria-label="Show Dock pose for Silver bacteriophages">
+<img loading="lazy" src="views/phage-0.png" alt="Silver bacteriophages" width="640" height="640">
+<span><strong>Idle</strong><b>Dock ⇄</b></span></button>
+<h2>Silver bacteriophages</h2><p class="meta">20 bones &nbsp;·&nbsp; 6 clips</p>
+<details><summary>Dock &amp; other actions</summary><p>Capture · Dock · Idle · Recoil · Strike · Swim</p></details>
+<div class="links"><a href="phage.blend" download aria-label="Download Silver bacteriophages for Blender">Blender ↓</a><a href="../../../prototype/assets/specimens/phage.glb" download aria-label="Download Silver bacteriophages GLB">GLB ↓</a></div></article>
+<article id="snow_spore">
+<button type="button" data-mode="Capture" aria-label="Show Capture pose for Snow spore">
+<img loading="lazy" src="views/snow_spore-0.png" alt="Snow spore" width="640" height="640">
+<span><strong>Idle</strong><b>Capture ⇄</b></span></button>
+<h2>Snow spore</h2><p class="meta">13 bones &nbsp;·&nbsp; 8 clips</p>
+<details><summary>Bloom &amp; other actions</summary><p>Bloom · Capture · Die · Feed · Idle · Recoil · Strike · Swim</p></details>
+<div class="links"><a href="snow_spore.blend" download aria-label="Download Snow spore for Blender">Blender ↓</a><a href="../../../prototype/assets/specimens/snow_spore.glb" download aria-label="Download Snow spore GLB">GLB ↓</a></div></article>
+<article id="spiral_alga">
+<button type="button" data-mode="Capture" aria-label="Show Capture pose for Spiral alga">
+<img loading="lazy" src="views/spiral_alga-0.png" alt="Spiral alga" width="640" height="640">
+<span><strong>Idle</strong><b>Capture ⇄</b></span></button>
+<h2>Spiral alga</h2><p class="meta">11 bones &nbsp;·&nbsp; 8 clips</p>
+<details><summary>Bloom &amp; other actions</summary><p>Bloom · Capture · Die · Feed · Idle · Recoil · Strike · Swim</p></details>
+<div class="links"><a href="spiral_alga.blend" download aria-label="Download Spiral alga for Blender">Blender ↓</a><a href="../../../prototype/assets/specimens/spiral_alga.glb" download aria-label="Download Spiral alga GLB">GLB ↓</a></div></article>
+<article id="sundial_alga">
+<button type="button" data-mode="Capture" aria-label="Show Capture pose for Sundial alga">
+<img loading="lazy" src="views/sundial_alga-0.png" alt="Sundial alga" width="640" height="640">
+<span><strong>Idle</strong><b>Capture ⇄</b></span></button>
+<h2>Sundial alga</h2><p class="meta">21 bones &nbsp;·&nbsp; 8 clips</p>
+<details><summary>Bloom &amp; other actions</summary><p>Bloom · Capture · Die · Feed · Idle · Recoil · Strike · Swim</p></details>
+<div class="links"><a href="sundial_alga.blend" download aria-label="Download Sundial alga for Blender">Blender ↓</a><a href="../../../prototype/assets/specimens/sundial_alga.glb" download aria-label="Download Sundial alga GLB">GLB ↓</a></div></article>
+<article id="conjoined">
+<button type="button" data-mode="Capture" aria-label="Show Capture pose for The Conjoined">
+<img loading="lazy" src="views/conjoined-0.png" alt="The Conjoined" width="640" height="640">
+<span><strong>Idle</strong><b>Capture ⇄</b></span></button>
+<h2>The Conjoined</h2><p class="meta">17 bones &nbsp;·&nbsp; 8 clips</p>
+<details><summary>Converge &amp; other actions</summary><p>Capture · Converge · Die · Feed · Idle · Recoil · Strike · Swim</p></details>
+<div class="links"><a href="conjoined.blend" download aria-label="Download The Conjoined for Blender">Blender ↓</a><a href="../../../prototype/assets/specimens/conjoined.glb" download aria-label="Download The Conjoined GLB">GLB ↓</a></div></article>
+<article id="thistle_capsule">
+<button type="button" data-mode="Capture" aria-label="Show Capture pose for Thistle capsule">
+<img loading="lazy" src="views/thistle_capsule-0.png" alt="Thistle capsule" width="640" height="640">
+<span><strong>Idle</strong><b>Capture ⇄</b></span></button>
+<h2>Thistle capsule</h2><p class="meta">11 bones &nbsp;·&nbsp; 8 clips</p>
+<details><summary>Flare &amp; other actions</summary><p>Capture · Die · Feed · Flare · Idle · Recoil · Strike · Swim</p></details>
+<div class="links"><a href="thistle_capsule.blend" download aria-label="Download Thistle capsule for Blender">Blender ↓</a><a href="../../../prototype/assets/specimens/thistle_capsule.glb" download aria-label="Download Thistle capsule GLB">GLB ↓</a></div></article>
+<article id="cyst">
+<button type="button" data-mode="Capture" aria-label="Show Capture pose for Toxic cyst">
+<img loading="lazy" src="views/cyst-0.png" alt="Toxic cyst" width="640" height="640">
+<span><strong>Idle</strong><b>Capture ⇄</b></span></button>
+<h2>Toxic cyst</h2><p class="meta">17 bones &nbsp;·&nbsp; 8 clips</p>
+<details><summary>Flare &amp; other actions</summary><p>Capture · Die · Feed · Flare · Idle · Recoil · Strike · Swim</p></details>
+<div class="links"><a href="cyst.blend" download aria-label="Download Toxic cyst for Blender">Blender ↓</a><a href="../../../prototype/assets/specimens/cyst.glb" download aria-label="Download Toxic cyst GLB">GLB ↓</a></div></article>
+<article id="trident_hunter">
+<button type="button" data-mode="Capture" aria-label="Show Capture pose for Trident hunter">
+<img loading="lazy" src="views/trident_hunter-0.png" alt="Trident hunter" width="640" height="640">
+<span><strong>Idle</strong><b>Capture ⇄</b></span></button>
+<h2>Trident hunter</h2><p class="meta">7 bones &nbsp;·&nbsp; 8 clips</p>
+<details><summary>Lunge &amp; other actions</summary><p>Capture · Die · Feed · Idle · Lunge · Recoil · Strike · Swim</p></details>
+<div class="links"><a href="trident_hunter.blend" download aria-label="Download Trident hunter for Blender">Blender ↓</a><a href="../../../prototype/assets/specimens/trident_hunter.glb" download aria-label="Download Trident hunter GLB">GLB ↓</a></div></article>
+<article id="twinspore">
+<button type="button" data-mode="Capture" aria-label="Show Capture pose for Twinspore">
+<img loading="lazy" src="views/twinspore-0.png" alt="Twinspore" width="640" height="640">
+<span><strong>Idle</strong><b>Capture ⇄</b></span></button>
+<h2>Twinspore</h2><p class="meta">8 bones &nbsp;·&nbsp; 8 clips</p>
+<details><summary>Lunge &amp; other actions</summary><p>Capture · Die · Feed · Idle · Lunge · Recoil · Strike · Swim</p></details>
+<div class="links"><a href="twinspore.blend" download aria-label="Download Twinspore for Blender">Blender ↓</a><a href="../../../prototype/assets/specimens/twinspore.glb" download aria-label="Download Twinspore GLB">GLB ↓</a></div></article>
+<article id="veil_parasite">
+<button type="button" data-mode="Capture" aria-label="Show Capture pose for Veil parasite">
+<img loading="lazy" src="views/veil_parasite-0.png" alt="Veil parasite" width="640" height="640">
+<span><strong>Idle</strong><b>Capture ⇄</b></span></button>
+<h2>Veil parasite</h2><p class="meta">11 bones &nbsp;·&nbsp; 8 clips</p>
+<details><summary>Lunge &amp; other actions</summary><p>Capture · Die · Feed · Idle · Lunge · Recoil · Strike · Swim</p></details>
+<div class="links"><a href="veil_parasite.blend" download aria-label="Download Veil parasite for Blender">Blender ↓</a><a href="../../../prototype/assets/specimens/veil_parasite.glb" download aria-label="Download Veil parasite GLB">GLB ↓</a></div></article>
+</div>
+<p id="none" hidden>No matching rigs. Try “Dock” or “amoeba”.</p></main>
+<footer><a href="#start">Back to top ↑</a><a href="../implementation.md">Build notes ↗</a></footer>
+<script>
+const search = document.getElementById('search');
+const entries = Array.from(document.querySelectorAll('article'));
+function filterEntries() {
+  const query = search.value.toLowerCase().trim();
+  let visible = 0;
+  for (const card of entries) {
+    card.hidden = !card.dataset.terms.includes(query);
+    if (!card.hidden) visible++;
+  }
+  document.getElementById('count').textContent = visible + ' of ' + entries.length;
+  document.getElementById('none').hidden = visible > 0;
+}
+for (const card of entries) {
+  const button = card.querySelector('button');
+  const image = card.querySelector('img');
+  const name = card.querySelector('h2').textContent;
+  card.dataset.terms = [card.id, name, card.querySelector('details p').textContent].join(' ').toLowerCase();
+  let posed = false;
+  button.addEventListener('click', () => {
+    posed = !posed;
+    const next = posed ? 'Idle' : button.dataset.mode;
+    image.src = 'views/' + card.id + (posed ? '-1.png' : '-0.png');
+    button.querySelector('strong').textContent = posed ? button.dataset.mode : 'Idle';
+    button.querySelector('b').textContent = next + ' ⇄';
+    button.setAttribute('aria-label', 'Show ' + next + ' pose for ' + name);
+  });
+}
+search.addEventListener('input', filterEntries);
+filterEntries();
+</script></body></html>
