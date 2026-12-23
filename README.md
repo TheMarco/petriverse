@@ -1,6 +1,6 @@
 # Petriverse
 
-[![Rescuing a pearl in Petriverse](docs/petriverse-review/Rescue.jpg)](docs/petriverse-review/Petriverse.mp4)
+[![Watch Petriverse — Under Glass, featuring Bellwether and the silver phage](docs/petriverse-review/Petriverse-Under-Glass.jpg)](docs/petriverse-review/Petriverse-Under-Glass.mp4)
 
 A living strategy game in a drop of water. You guide a microscopic colony through three petri dishes by drawing membranes between its cells: enclose food to feed, enclose threats to stop them, and keep the mother cell alive long enough to evolve.
 
@@ -67,6 +67,7 @@ Choose **New journey** on the title screen. The first encounter is a guided less
 | Draw with the keyboard | Enter selects each cell. Return to the start and press Enter again to commit. Backspace undoes |
 | Nudge with the keyboard | N chooses a target. Aim with the arrows and press Enter |
 | Switch 3D specimens in the dish | B on Balanced or Full detail |
+| Magnify a live specimen from an angle in the development build | Hold Z and point at the dish during play |
 | Pause | Space |
 | How to play | H |
 | Field Journal | J |
@@ -77,7 +78,13 @@ Choose **New journey** on the title screen. The first encounter is a guided less
 | Full screen | F11 or Alt+Enter |
 | Retry a failed encounter | R |
 
-Open any of the 44 creature films in the Journal and choose **Inspect specimen**. Mother is available through **Inspect Mother** after an evolution. Drag or use the arrow keys to turn it. On Balanced or Full, press **A** to cycle through its actions. Reduced motion shows a single pose for each action. Light detail shows a still portrait. In the dish, the original artwork is selected by default. Press **B** to switch on live models.
+Open any of the 44 creature films in the Journal and choose **Inspect specimen**. Mother is available through **Inspect Mother** after an evolution. Drag or use the arrow keys to turn it. On Balanced or Full, press **A** to cycle through its actions. Reduced motion shows a single pose for each action. Light detail shows a still portrait. In version 0.4.0, press **B** to switch on live models.
+
+### Shallow dish in the development build
+
+New profiles start with a shared 3D dish on Balanced or Full detail. Existing profiles keep their saved preference. Press **B** to switch between live models and original artwork. Light uses the original artwork. While playing, hold **Z** and move the pointer across the dish for an [angled 3× close-up](docs/petriverse-review/Shallow-loupe.png). Starting a loop or nudge hides the lens. The game keeps running.
+
+The [swimmers](docs/petriverse-review/Shallow-dish.png) roll and rise a little as they pass one another. Capture still depends on where each nucleus sits inside the loop. The glass, organisms and suspended grains share a 36-unit water column in a dish 784 units across. See the [rendering notes](docs/petriverse-review/implementation.md#shallow-dish) for depth limits and performance.
 
 Settings include separate music, effects and narration volumes, closure assistance, slower closed loops, reduced motion, high contrast markers and independent optical effects. In the larger-text layout, **Enlarge dish** trades the longer hints for more room to play. Losing window focus pauses the game.
 

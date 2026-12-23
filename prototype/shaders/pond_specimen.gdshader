@@ -1,8 +1,6 @@
 shader_type canvas_item;
 render_mode unshaded;
 #include "res://shaders/pond_optics.gdshaderinc"
-uniform sampler2D live_surface : source_color, filter_linear, repeat_disable;
-uniform bool projected = false;
 uniform float clock = 0.0;
 uniform float motion = 1.0;
 uniform float phase = 0.0;
@@ -18,6 +16,8 @@ uniform vec2 frame_origin = vec2(0.0);
 varying vec2 world_point;
 
 void vertex() {
+	// In the shared dish the sprite only supplies the plankton transform.
+	if (COLOR.a<.001) VERTEX = vec2(0.);
 	world_point = (MODEL_MATRIX * vec4(VERTEX, 0.0, 1.0)).xy;
 }
 
@@ -38,12 +38,12 @@ void fragment() {
 		uv += (p*lobe+vec2(-p.y,p.x)*sin(t*0.46+length(p)*11.0+phase)*0.016)*motion;
 	}
 	uv = clamp(uv,frame_origin+vec2(0.006),frame_origin+vec2(0.494));
-	vec4 c = projected ? texture(live_surface,(uv-frame_origin)*2.) : texture(TEXTURE,uv);
+	vec4 c = texture(TEXTURE,uv);
 	vec4 tissue = vec4(c.rgb * c.a, c.a) * 0.44;
 	for (int i = 0; i < 4; i++) {
 		float angle = float(i) * TAU / 4.0 + 0.4;
 		vec2 tap = clamp(uv+vec2(cos(angle),sin(angle))*blur,frame_origin+vec2(.006),frame_origin+vec2(.494));
-		c = projected ? texture(live_surface,(tap-frame_origin)*2.) : texture(TEXTURE,tap);
+		c = texture(TEXTURE,tap);
 		tissue += vec4(c.rgb * c.a, c.a) * 0.14;
 	}
 	vec3 color = tissue.rgb / max(tissue.a, 0.001);

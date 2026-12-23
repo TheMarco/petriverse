@@ -17,6 +17,7 @@ func exercise() -> void:
 	game.set_physics_process(false)
 	game.run.fixed_seed = 73
 	game.new_journey("wanderer")
+	check(game.visual_options.models,"Fresh journeys enable the shallow dish")
 	var run = game.run
 	RenderingServer.render_loop_enabled = false
 	for entry in [[3,"bacterium"],[4,"bellwether"],[9,"regent"]]:
@@ -48,24 +49,53 @@ func exercise() -> void:
 			var mother = game.microscope.mother
 			check(mother.has_meta("lens")==live,"Mother lens lifecycle")
 			if live:
-				var views = game.microscope.shared_views
+				var dish = game.microscope.dish
+				check(dish!=null and dish.camera.projection==Camera3D.PROJECTION_ORTHOGONAL,"Overhead camera")
+				var cells := {}
+				for actor in dish.actors.values():
+					check(actor.rig.get_world_3d()==dish.stage.world_3d,"All rigs share the water column")
+					var depth: float = actor.position.z
+					if actor.plankton:
+						check(depth>=-13. and depth<=-9.,"Plankton depth")
+					elif actor.rig.subject=="phage":
+						check(depth>=5. and depth<=7.,"Phage depth")
+					else:
+						check(absf(depth)<=dish.TRAVEL,"Shallow swimming band")
+					if actor.rig.subject=="cell": cells[actor.rig] = depth
+				check(cells.size()>=game.microscope.cells.filter(func(c): return c.visible).size(),"Independent cell rigs")
+				check(cells.values().max()-cells.values().min()>1.,"Cell depth variation")
 				for resident in game.microscope.pond.specimens:
 					if not resident.visible: continue
 					var species = game.microscope.pond.PLANKTON[resident.get_meta("kind")]
-					check(views.has(species) and resident.material.get_shader_parameter("live_surface")==views[species].texture,"Pond resident "+species)
+					check(resident.has_meta("lens") and resident.get_meta("lens").subject==species,"Pond resident "+species)
 				if kind=="bellwether":
 					var bell = sprite.get_meta("lens")
 					check(bell.motion.active=="Inhale" and bell.dyes[0].get_shader_parameter("breathing")<-.13,"Bellwether folds its 3D rim on the inhale")
 				check(mother.get_meta("lens").skin==mother.texture,"Growth branch texture")
 				check(mother.position.distance_to(run.board.center)<1 and is_equal_approx(mother.texture.get_width()*mother.scale.x,120.0),"Mother registration")
-				check(sprite.material.get_shader_parameter("live_surface")==sprite.get_meta("lens").texture,"3D surface lookup")
+				check(sprite.get_meta("lens").skin==source,"Original pigmentation")
 			var pivot := sprite.get_rect().position+uv*sprite.texture.get_size()
 			check(sprite.to_global(pivot).distance_to(at)<.05 and at==body.nucleus,"Target drifted")
 			if live:
 				var lens = sprite.get_meta("lens")
-				var projection: Vector2 = lens.camera.unproject_position(lens.rig.global_position)
-				check(projection.distance_to(uv*Vector2(lens.stage.size))<.05,"3D nucleus registration")
+				var dish = game.microscope.dish
+				check(dish.board_point(lens).distance_to(at)<.05,"3D nucleus registration")
+				var depth: float = lens.global_position.z
+				var time: float = game.visual_time
+				game.visual_time += 1.
+				game.microscope.sync()
+				check(not is_equal_approx(lens.global_position.z,depth) and absf(lens.global_position.z)<=dish.TRAVEL,"Live Z motion")
+				check(dish.board_point(lens).distance_to(at)<.05 and at==body.nucleus,"Swim must preserve the target")
+				game.visual_time = time
+				game.microscope.sync()
 		if kind=="bacterium":
+			var dish = game.microscope.dish
+			dish.magnify(true,at)
+			await capture("loupe")
+			check(dish.loupe.camera.get_world_3d()==dish.camera.get_world_3d(),"The loupe sees the same swimmers")
+			check(dish.loupe.camera.global_basis.z.y<-.4 and dish.board_point(sprite.get_meta("lens")).distance_to(at)<.05,"Only the loupe tilts")
+			dish.magnify(false)
+			check(dish.loupe==null,"The extra camera is released with the key")
 			var cinema = game.creature_cinema
 			check(cinema.present(kind,true),"Cannot open the Copper film")
 			cinema.advance(1.0)
@@ -95,6 +125,13 @@ func exercise() -> void:
 			game.high_contrast = true
 			game.microscope.sync()
 			await capture("still-high-contrast")
+			var still = sprite.get_meta("lens")
+			var pose: Transform3D = still.global_transform
+			game.visual_time += 2.
+			game.microscope.sync()
+			check(still.global_transform.is_equal_approx(pose),"Reduced motion freezes rocking and Z drift")
+			check(not game.microscope.water_tracers.suspended.visible,"Reduced motion hides suspended particles")
+			game.visual_time -= 2.
 			game.high_contrast = false
 			game.reduced_motion = false
 		if kind=="regent":
@@ -113,7 +150,7 @@ func exercise() -> void:
 			game.reduced_motion = false
 		game.visual_quality = 0
 		game.microscope.sync()
-		check(not sprite.has_meta("lens") and sprite.texture==source,"Light mode must release the viewport and restore the original")
+		check(game.microscope.dish==null and not sprite.has_meta("lens") and sprite.texture==source,"Light mode must release the viewport and restore the original")
 		game.visual_quality = 2
 		game.visual_options.models = false
 	goto_stage(8)

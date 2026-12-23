@@ -56,9 +56,10 @@ func sync(scope: Node2D, body: RefCounted, time: float, movement: float) -> void
 	for key in uniforms: skin.material.set_shader_parameter(key,uniforms[key])
 	var action := "Special" if extension>0. else "Feed" if body.phase=="digesting" else ""
 	var current: float = direction.cross(scope.game.run.fluid.sample(body.nucleus))*.06
-	scope.project_skin(skin.material,"amoeba",TEXTURE,NUCLEUS_UV,time,movement,0.,action,extension if extending else -1.,current)
+	if scope.dish!=null: scope.dish.track(skin,"amoeba",TEXTURE,NUCLEUS_UV,time,movement,0.,action,extension if extending else -1.,current)
 	captive.visible = body.captive_node>=0
 	if captive.visible:
+		scope.sync_specimen(captive,"cell",time,movement)
 		captive_local = (body.captive_position(movement<=0.0)-body.nucleus).rotated(-rotation)
 		captive.position = captive_local
 		var size := lerpf(63.0,43.0,ingestion)*(1.0-smoothstep(0.45,1.0,meal)*0.65)

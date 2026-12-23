@@ -1153,7 +1153,7 @@ func draw_help() -> void:
 		canvas.draw_texture_rect(icons[i], Rect2(714, 578 + i * 29, 26, 26), false)
 		label_at(captions[i], Vector2(750, 597 + i * 29), 13, INK)
 	label_at("Click cyst, then water · 6s cooldown" if game.click_mode else "Drag cyst to water · 6s cooldown", Vector2(718, 708), 12, CYAN)
-	centered("Arrows move   ·   G finds the next lesson cell   ·   Enter selects or commits   ·   Backspace undoes   ·   N aims", HELP.end.y-118, 12, CYAN)
+	centered("Arrows move  ·  G finds the lesson cell  ·  Enter selects or commits  ·  Backspace undoes  ·  N aims  ·  Hold Z to magnify", HELP.end.y-118, 12, CYAN)
 	centered("Space pause   ·   Esc cancel   ·   J journal   ·   V settings   ·   C input mode   ·   M motion   ·   F11 full screen", HELP.end.y - 96, 12, UI.FAINT, UI.MEDIUM)
 
 func toggle_advanced() -> void:

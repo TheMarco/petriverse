@@ -63,6 +63,8 @@ func setup() -> void:
 		game.hud.hide()
 		game.scale = Vector2.ONE*4.0
 		game.position = Vector2(610,495)-body.nucleus*4.0
+	# Populate the active HUD before the first manually rendered frame.
+	game._process(0.)
 	RenderingServer.render_loop_enabled = false
 
 func _process(_delta: float) -> bool:
@@ -82,8 +84,8 @@ func _process(_delta: float) -> bool:
 			var virion: Sprite2D = game.microscope.phage_visual.sprites["%d:0" % group.id]
 			expect(virion.material.get_shader_parameter("contraction")>0.9,"Attachment contracts each virion's tail")
 			if game.visual_options.models:
-				var view = game.microscope.shared_views.get("phage5")
-				expect(view!=null and view.motion.active=="Dock" and view.dyes[0].get_shader_parameter("dock")>.9 and virion.material.get_shader_parameter("live_surface")==view.texture,"Attached phages project the contracted 3D sheath")
+				var view = virion.get_meta("lens",null)
+				expect(view!=null and view.motion.active=="Dock" and view.dyes[0].get_shader_parameter("dock")>.9 and view.get_world_3d()==game.microscope.dish.stage.world_3d,"Attached phages animate the contracted 3D sheath")
 			var clock: float = virion.material.get_shader_parameter("clock")
 			var position: Vector2 = virion.position
 			var age: float = body.infection_age

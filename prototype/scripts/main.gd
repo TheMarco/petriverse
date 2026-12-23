@@ -59,7 +59,7 @@ var click_mode := false
 var reduced_motion := false
 var high_contrast := false
 const OPTICS := {"grain":"Grain", "fringe":"Color fringe", "pulses":"Light pulses", "shake":"Camera shake", "models":"3D specimens"}
-var visual_options := {"grain":true, "fringe":true, "pulses":true, "shake":true, "models":false}
+var visual_options := {"grain":true, "fringe":true, "pulses":true, "shake":true, "models":true}
 var large_text := false
 var assisted_closure := false
 var near_misses := 0
@@ -186,6 +186,7 @@ func _process(delta: float) -> void:
 		# Manual capture/test scenes drive their own clock; films are automatic in live play.
 		if is_processing() and is_physics_processing(): creature_cinema.poll(delta)
 		if creature_cinema.active:
+			if microscope.dish!=null: microscope.dish.magnify(false)
 			soundscape.sync(run,delta)
 			cursor.update(self)
 			return
@@ -239,6 +240,10 @@ func _process(delta: float) -> void:
 		if save_records:
 			records.record(run)
 	microscope.sync()
+	if microscope.dish!=null:
+		var inspect: bool = Input.is_key_pressed(KEY_Z) and run.state==Run.ACTIVE \
+			and not (settings_open or journal_open or help_open or run.selection.active or run.nudge.target_id>=0)
+		microscope.dish.magnify(inspect,microscope.get_local_mouse_position())
 	if home_pond != null:
 		home_pond.sync(delta)
 	if evolution_reveal != null:
@@ -490,7 +495,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_C: toggle_mode()
 			KEY_B:
 				toggle_optic("models")
-				toast = "3D specimens need Balanced or Full detail" if visual_quality==0 else "3D specimens on" if visual_options.models else "Original specimens on"
+				toast = "3D specimens need Balanced or Full detail" if visual_quality==0 else "3D specimens on · Hold Z to magnify" if visual_options.models else "Original specimens on"
 				toast_time = 2.5
 			KEY_M: toggle_motion()
 			KEY_V: toggle_sound_settings()

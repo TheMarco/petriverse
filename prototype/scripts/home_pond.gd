@@ -200,7 +200,7 @@ func sync(delta: float) -> void:
 		specimen.water_position = sprite.position
 		sprite.rotation = phase+sin(clock*0.07+phase)*0.35
 		var species: String = specimen.record.form if Forms.valid_form(specimen.record.form,"spore") else "spore"
-		game.microscope.shared_skin(sprite,species,clock,movement)
+		game.microscope.sync_specimen(sprite,species,clock,movement)
 		game.microscope.animate_organism(sprite,clock,movement,1.0)
 		var opening := 0.5+sin(clock*TAU/18.0+phase)*0.5
 		sprite.material.set_shader_parameter("visitor_open",opening if specimen.record.rare else 1.0)
@@ -214,7 +214,7 @@ func sync(delta: float) -> void:
 		sprite.position = mother.position+Vector2.from_angle(angle)*(238.0+i%3*25.0)*(0.8 if epilogue else 1.0)+drift
 		sprite.position += game.run.fluid.displacement(sprite.position)*0.65*movement
 		sprite.modulate.a = 0.45
-		game.microscope.shared_skin(sprite,"fern_desmid",clock,movement)
+		game.microscope.sync_specimen(sprite,"fern_desmid",clock,movement)
 		game.microscope.animate_organism(sprite,clock,movement,0.7)
 	for keepsake in keepsakes:
 		var sprite: Sprite2D = keepsake.sprite
@@ -222,8 +222,9 @@ func sync(delta: float) -> void:
 		sprite.position = mother.position+keepsake.home+Vector2(sin(clock*0.045+phase),cos(clock*0.033+phase))*8.0
 		sprite.rotation = phase+sin(clock*0.03+phase)*0.12
 		sprite.modulate.a = 0.65
-		game.microscope.shared_skin(sprite,keepsake.form,clock,movement)
+		game.microscope.sync_specimen(sprite,keepsake.form,clock,movement)
 		game.microscope.animate_organism(sprite,clock,movement,0.7)
+	if game.microscope.dish!=null: game.microscope.dish.finish()
 	queue_redraw()
 
 func pick(at: Vector2) -> void:

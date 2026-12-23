@@ -70,7 +70,7 @@ func _process(_delta: float) -> bool:
 			var view: Node2D = game.microscope.enemies[body.id]
 			expect(view.skin.material.get_shader_parameter("extension")>0.0,"Reaching pseudopods have a continuous textured membrane")
 			if game.visual_options.models and DisplayServer.get_name()!="headless":
-				expect(view.skin.material.get_shader_parameter("projected"),"The reaching amoeba uses its live 3D view")
+				expect(view.skin.has_meta("lens") and game.microscope.dish.board_point(view.skin.get_meta("lens")).distance_to(body.nucleus)<.05,"The reaching amoeba uses its live 3D view")
 			expect(game.microscope.cells[victim].visible,"Prey stays visible at its original location until engulfed")
 		360:
 			var view: Node2D = game.microscope.enemies[body.id]

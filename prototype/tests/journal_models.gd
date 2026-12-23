@@ -37,8 +37,9 @@ func exercise() -> void:
 		var subject := Lens.model_for(id)
 		var scope = cinema.film.microscope
 		var found := false
-		for lens in scope.find_children("*","TextureRect",true,false):
-			if lens is Lens and lens.subject==subject and lens.rig!=null:
+		for actor in scope.dish.actors.values():
+			var lens = actor.rig
+			if lens.subject==subject and lens.specimen!=null and lens.is_visible_in_tree():
 				found = true
 				break
 		if not found: failures.append("Film model "+id)
@@ -74,8 +75,9 @@ func exercise() -> void:
 					expected = "Strike"
 			scope.sync()
 			var acting := false
-			for lens in scope.find_children("*","TextureRect",true,false):
-				if lens is Lens and lens.subject==subject and lens.motion!=null and lens.motion.active==expected:
+			for actor in scope.dish.actors.values():
+				var lens = actor.rig
+				if lens!=null and lens.subject==subject and lens.motion!=null and lens.motion.active==expected:
 					acting = true
 			if not acting: failures.append("Film action "+id+" / "+expected)
 		game.reduced_motion = id=="phage"

@@ -94,6 +94,8 @@ func review() -> void:
 	root.content_scale_aspect = Window.CONTENT_SCALE_ASPECT_KEEP
 	RenderingServer.render_loop_enabled = false
 	game = PondScene.new()
+	# This test isolates the original 2D plate and its grain shader.
+	game.visual_options.models = false
 	game.save_records = false
 	game.preferences_enabled = false
 	game.audio_enabled = false

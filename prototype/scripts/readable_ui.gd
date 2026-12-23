@@ -277,6 +277,8 @@ func build_settings() -> void:
 	button("Markers: " + ("High contrast" if game.high_contrast else "Standard"), game.toggle_contrast)
 	for key in game.OPTICS:
 		button(game.OPTICS[key]+" · "+("On" if game.visual_options[key] else "Off"),game.toggle_optic.bind(key))
+	if game.visual_options.models and game.visual_quality>0:
+		label("Hold Z over the dish to magnify a specimen.",22,UI.MUTED)
 	button("Text: " + ("Larger" if game.large_text else "Standard"), game.toggle_text)
 	button("Closure assistance: " + ("On" if game.assisted_closure else "Off"), game.toggle_assistance)
 	label("Assistance closes a valid loop when you release just outside its starting cell.", 23, UI.MUTED)

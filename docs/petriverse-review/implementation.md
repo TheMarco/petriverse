@@ -6,7 +6,51 @@
 
 Open the Field Journal with **J**. Play any discovered film and choose **Inspect specimen**. Drag or use the arrow keys to turn the model. On Balanced or Full, press **A** or select **Motion** to cycle through the actions and return to automatic playback. With reduced motion enabled, **Pose** steps through stills. **Return to film** resumes where you stopped. **Inspect Mother** appears after an evolution.
 
-In the dish, **B** switches between the original art and live specimens on Balanced or Full detail. The original art stays selected by default. Light keeps the original dish, shows rendered portraits in the Journal and magnifies the current growth stage when inspecting Mother. Reduced motion stops automatic rotation. The 44 narrated films remain available as you discover their subjects.
+In the dish, **B** switches between the original art and live specimens on Balanced or Full detail. New profiles in the development build start in 3D. The 0.4.0 release starts with the original art. Light keeps the original dish, shows rendered portraits in the Journal and magnifies the current growth stage when inspecting Mother. Reduced motion stops automatic rotation. The 44 narrated films remain available as you discover their subjects.
+
+## Shallow dish
+
+[Full dish](Shallow-dish.png) · [Angled close-up](Shallow-loupe.png) · [Crowded frame](Shallow-crowd.png)
+
+[DishWorld](../../prototype/scripts/dish_world.gd) puts one independently posed [rig](../../prototype/scripts/specimen_rig.gd) per organism or lobe into a shared Godot world. A fixed orthographic camera points down the Z axis. The board remains 784 units across. Positive Z points toward the viewer.
+
+| Part | Z range in board units |
+| --- | --- |
+| Slide and coverslip limits | −18 to +18 |
+| Background swimmers | −13 to −9 |
+| Mother’s center | 0 |
+| Ordinary nuclei | −5 to +5 |
+| Phages | +5 to +7 |
+| Suspended grains | −15.5 to +15.5 |
+
+The [vertex shader](../../prototype/shaders/specimen_body.gdshaderinc) gently compresses protruding tissue beyond ±10 toward a limit of ±17.9. Each body rolls around its registered nucleus. Both ends of a paired organism’s bridge follow their own nuclei. Loop tests, collision rules, movement on the board and saved positions remain in X and Y. The depth is visual. A swimmer cannot dodge a loop by diving. Reduced motion stops the roll and depth oscillation.
+
+The water solver moves the grains. A directional light illuminates the slide and tissue. Full detail adds dynamic shadows and multisampling. Translucent structures refract the lit bed after opaque rendering. The 2D layer retains the capture membrane, injury and feeding cues, extended pseudopods, labels and controls. Press **B** to toggle the original artwork on Balanced or Full. Light uses the original rendering path.
+
+Hold **Z** over the active board to look through the [3× objective](../../prototype/scripts/dish_loupe.gd). Its angled camera shares the live world. It leaves the overhead projection and hit tests unchanged. Moving outside the dish, starting a gesture or releasing the key removes the extra view.
+
+The [comparison check](../../prototype/tests/specimen_comparison.gd) advances visual time with the simulation held fixed. It checks the depth bands, independent rigs, nucleus alignment within 0.05 board units, reduced motion, the shared view through the loupe and the switch back to Light.
+
+### Shallow dish performance
+
+The offscreen release benchmark used an Apple M3 Max, OpenGL Compatibility, native water, a 1152 × 810 window, 120 warmup frames and 600 timed frames. The [fixture](../../prototype/tests/frame_sample.gd) holds a closed loop and animates 43 gameplay bodies, including six paired creatures and two reaching amoebas. The loupe stays closed. Full adds 46 background swimmers and 960 grains. Balanced adds 18 and 560 respectively.
+
+| Run | Median | 95th percentile | Frames above 16.67 ms |
+| --- | ---: | ---: | ---: |
+| [Earlier Full build](../../prototype/artifacts/frame-sample-shallow-initial.json) | 11.66 ms | 14.54 ms | 1 |
+| [Final Full](../../prototype/artifacts/frame-sample-shallow-dish.json) | 42.92 ms | 77.19 ms | 574 |
+| [Final Balanced](../../prototype/artifacts/frame-sample-shallow-balanced.json) | 38.74 ms | 64.54 ms | 536 |
+| [Original art, Full](../../prototype/artifacts/frame-sample-shallow-original.json) | 22.36 ms | 43.35 ms | 393 |
+
+The Mac reported 99–100% GPU use across repeated readings with Godot stopped after the later runs. GPU availability during each frame is unknown. These timings show substantial variation and do not establish sustained 60 fps. The earlier build also used the same material for translucent glass and shadow casting. Splitting those passes removed a texture warning and lowered the Full draw count from 1,259 to 1,006. The later runs include this change. Rotating water textures in a disposable profiling build reduced upload waits but left the median frame above 42 ms, so the game retains the original upload path.
+
+For a comparable check, use the [project's offscreen testing instructions](../../AGENTS.md) to import a disposable copy. Run the release command below from its project directory. Add `--balanced` to sample Balanced or omit `--models` for the original art. The fixture replaces the previous sample for the same art setting, so keep the report before changing quality.
+
+```sh
+GODOT_OFFSCREEN_RELEASE=1 /Users/marcovhv/projects/GIT/godot/bin/offscreen/godot \
+  --quit-after 810 --fixed-fps 60 --script res://tests/frame_sample.gd \
+  -- --specimens --fluid --play-size --models --capture --require-release --require-native
+```
 
 ## What changed in play
 
@@ -35,7 +79,7 @@ The [motion controller](../../prototype/scripts/specimen_motion.gd) samples the 
 
 The [original studio](Specimen-studio.blend) has four scenes. [Microfauna](Microfauna.blend) and [Garden life](Garden-life.blend) add 18 and 29 respectively. Select a scene from the scene menu to see its eight-second turn at 24 fps. The shells use the project's original illustrations. Their undersides are interpretations of the same artwork. Internal walls, vesicles, combs, hoops and filaments give the silhouettes depth as they turn. Godot assigns the shaders and textures to the exported meshes. Use the packed studio file to edit the complete materials.
 
-The gameplay simulation stays on the original capture plane. The live lens pivots around the registered nucleus. Cargo, damage, growth and shield state still follow the simulation. Bellwether folds its combs on the inhale. The Regent spreads its shield and the Conjoined contracts both lobes. Broken Shellback plates, phage docking and amoeba movement respond to the encounter. Common organisms share a rendered view within a scene. Bodies that change shape independently have separate views.
+The gameplay simulation stays on the original capture plane. The live lens pivots around the registered nucleus. Cargo, damage, growth and shield state still follow the simulation. Bellwether folds its combs on the inhale. The Regent spreads its shield and the Conjoined contracts both lobes. Broken Shellback plates, phage docking and amoeba movement respond to the encounter. In 0.4.0, common organisms shared rendered views by species. The development build now draws all the rigs in the same water column.
 
 The three submerged backgrounds are separate Blender renders. Stillwater has drifting fragments, Glassgarden has reeds that lean ahead of the tide, and Blue Deep has hanging colonies. Only the current background is loaded by the lens.
 
@@ -158,7 +202,7 @@ On the M3 Max with the custom 4.9 development build, the same 1152 × 810 scene 
 | [Original art, first rigged build](../../prototype/artifacts/frame-sample-rigged-control.json) | 0 | 47.96 ms | 141.73 ms | 360.51 ms |
 | [Animated rigs](../../prototype/artifacts/frame-sample-rigged.json) | 12 | 54.82 ms | 293.83 ms | 640.32 ms |
 
-The first rigged run took 6.86 ms more per frame at the median than the original art in the same build. Both had severe stalls, with larger spikes in the rigged run. All 600 measured frames in each run exceeded 20 ms. These are single offscreen development runs, so the size and cause of the spikes remain uncertain. The original art remains the default in play. The release comparison above uses the current fixture. The earlier results below used a different engine and renderer setup.
+The first rigged run took 6.86 ms more per frame at the median than the original art in the same build. Both had severe stalls, with larger spikes in the rigged run. All 600 measured frames in each run exceeded 20 ms. These are single offscreen development runs, so the size and cause of the spikes remain uncertain. The original art was the default for those builds. The release comparison above uses the current fixture. The earlier results below used a different engine and renderer setup.
 
 ### Earlier performance sample
 

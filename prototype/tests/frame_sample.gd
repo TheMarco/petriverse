@@ -59,7 +59,7 @@ func setup() -> void:
 	game.preferences_enabled = false
 	game.visual_options.models = specimens and "--models" in OS.get_cmdline_user_args()
 	game.audio_enabled = false
-	game.visual_quality = 0 if OS.get_cmdline_user_args().has("--light") else 2
+	game.visual_quality = 0 if "--light" in OS.get_cmdline_user_args() else 1 if "--balanced" in OS.get_cmdline_user_args() else 2
 	game.run.journey = false # This fixture exercises the isolated enclosure rules.
 	game.run.harvest_mode = false
 	game.run.full_run = false
@@ -189,14 +189,24 @@ func _process(delta: float) -> bool:
 			output = "frame-sample-evolved-%s.json" % report.quality
 		if fluid_enabled:
 			output = "frame-sample-fluid-amoebas.json"
-			report.scenario += "; shared fluid actively simulated, 960 fine advected particles and two reaching amoebas replacing two Drifters"
+			report.scenario += "; shared fluid actively simulated, %d fine advected particles and two reaching amoebas replacing two Drifters" % game.microscope.water_tracers.visible_count
 		if report.no_life_control:
 			output = "frame-sample-no-life-control.json"
 		if specimens:
 			report.scenario += ". Copper replaces one Drifter"
 			report.models = game.visual_options.models
 			report.live_viewports = game.microscope.find_children("*","SubViewport",true,false).size()
-			report.shared_models = game.microscope.shared_views.keys()
+			report.dish_models = game.microscope.dish.actors.size() if game.microscope.dish!=null else 0
+			if report.models and game.visual_quality>0:
+				var dish = game.microscope.dish
+				var subjects: Array = dish.actors.values().filter(func(actor): return not actor.plankton and actor.visible) if dish!=null else []
+				report.dish_resolution = str(dish.stage.size) if dish!=null else ""
+				report.gameplay_bodies = subjects.size()
+				report.bridges = subjects.filter(func(actor): return actor.cord!=null and actor.cord.visible).size()
+				if report.live_viewports!=1 or report.gameplay_bodies<43 or report.bridges!=6 or report.dish_models<43+report.background_specimens:
+					push_error("The crowded dish requires one shared camera, all gameplay bodies and six bridges. "+str(report))
+					quit(1)
+					return false
 			output = "frame-sample-specimens-"+("3d" if report.models else "original")+".json"
 		print("FRAME SAMPLE: ", JSON.stringify(report))
 		var file := FileAccess.open("res://artifacts/" + output, FileAccess.WRITE)

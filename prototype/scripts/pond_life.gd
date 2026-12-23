@@ -176,8 +176,8 @@ func sync(time: float, motion: float, lens_owner: Node2D = null) -> void:
 			continue
 		var phase: float = sprite.get_meta("phase")
 		var kind: int = sprite.get_meta("kind")
-		if lens_owner!=null:
-			lens_owner.project_skin(sprite.material,PLANKTON[kind],SPECIMENS,Vector2(.5,.5),time,motion)
+		if lens_owner!=null and lens_owner.dish!=null:
+			lens_owner.dish.track(sprite,PLANKTON[kind],SPECIMENS,Vector2(.5,.5),time,motion)
 		var rest: Vector2 = sprite.get_meta("rest_position")
 		var swim: Vector4 = sprite.get_meta("swim")
 		var at := swimming_position(sprite,t)

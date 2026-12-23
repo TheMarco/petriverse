@@ -127,6 +127,7 @@ func _ready() -> void:
 	traveller.material.shader = PondLife.SPECIMEN
 	traveller.material.set_shader_parameter("frame_origin",Vector2(0.5,0.0))
 	traveller.material.set_shader_parameter("kind",1.0)
+	traveller.material.set_shader_parameter("depth",.82)
 	traveller.material.set_shader_parameter("blur",0.012)
 	traveller.z_index = -3
 	traveller.visible = false
@@ -169,6 +170,10 @@ func organism(texture: Texture2D, extent: float, phase: float, living_details: b
 	sprite.scale = Vector2.ONE * extent / texture.get_width()
 	sprite.material = material_for(TISSUE)
 	sprite.material.set_shader_parameter("phase", phase)
+	# The 3D stage reads these values on the CPU, even for idle cells.
+	sprite.material.set_shader_parameter("arrival",1.)
+	sprite.material.set_shader_parameter("energy",1.)
+	sprite.material.set_shader_parameter("dissolve",0.)
 	sprite.material.set_shader_parameter("nucleus_uv", Vector2.ONE * 0.5)
 	# The headless renderer does not return shader defaults through get_shader_parameter.
 	# These two values also drive the CPU-drawn cilia, so initialize them explicitly.
@@ -270,17 +275,18 @@ func sync() -> void:
 	sync_water_impulses()
 	pond.set_quality(game.visual_quality)
 	pond.sync(time,movement,self)
-	water_tracers.sync(time,movement,game.run.fluid,appearance,game.visual_quality)
 	# Keep the living water present, while giving actionable organisms priority
 	# during a gesture. Reduced motion uses the same steady contrast treatment.
 	# Pausing mid-gesture keeps the same emphasis, so resuming does not flicker.
 	var tracing: bool = game.run.selection.active and game.run.state in ["active", "paused"]
 	pond.modulate.a = 0.42 if tracing else 0.78
 	water_tracers.modulate.a = 0.35 if tracing else 0.7
+	water_tracers.sync(time,movement,game.run.fluid,appearance,game.visual_quality)
 	phage_visual.sync(game.run,time,movement)
 	var event: Dictionary = game.run.harvest.HabitatEvents.sample(game.run) if game.run.journey else {}
 	traveller.visible = not event.is_empty() and event.kind=="traveller" and event.age>=0.0 and game.run.state in ["active","paused"]
 	if traveller.visible:
+		if dish!=null: dish.track(traveller,"ciliate",traveller.texture,Vector2(.5,.5),time,movement)
 		traveller.position = event.position if not game.reduced_motion else game.run.board.center+Vector2(0,110)
 		traveller.material.set_shader_parameter("clock",time)
 		traveller.material.set_shader_parameter("motion",movement)
@@ -295,6 +301,7 @@ func sync() -> void:
 	for sprite in cells+buds+[mother,preview,injury_motes]+enemies.values()+pulses+invaders.values():
 		sprite.visible = not habitat
 	if habitat:
+		if dish!=null and title: dish.finish()
 		if harvest_flow != null:
 			harvest_flow.visible = false
 		return
@@ -335,7 +342,7 @@ func sync() -> void:
 		if clot != null:
 			drift = (clot.center-clot.polygon[clot.nodes.find(i)]).normalized()*sin(pull*PI)*(1.0 if clot.progress()<0.5 else -1.0)
 		mat.set_shader_parameter("flow_velocity",drift.rotated(-cells[i].rotation)*movement)
-		shared_skin(cells[i],"cell",time,movement,"Special" if pull>0. else "",pull if pull>0. else -1.)
+		sync_specimen(cells[i],"cell",time,movement,0.,"Special" if pull>0. else "",pull if pull>0. else -1.)
 		animate_organism(cells[i], time, movement, vitality, feed)
 		cells[i].z_index = 0 if clot != null else 3
 		# Retire the individual skins as the shared surface takes over. Modulate
@@ -357,7 +364,7 @@ func sync() -> void:
 			buds[i].position = cells[i].position + Vector2.from_angle(i * 2.399 + 0.4) * 32.0
 			buds[i].scale = Vector2.ONE*27.0/CELL.get_width()*traits.x
 			buds[i].modulate.a = traits.x
-			shared_skin(buds[i],"cell",time,movement)
+			sync_specimen(buds[i],"cell",time,movement)
 			animate_organism(buds[i], time, movement, 0.75)
 	MotherAppearance.apply(mother,game.run.stage_index if game.run.journey else 4,game.run.mutations)
 	sync_mother(mother,game.run.mutations,time,movement,meal,shock)
@@ -448,6 +455,8 @@ func sync() -> void:
 				sync_specimen(ghost,ghost.get_meta("subject"),time,movement,0.,"Capture",smoothstep(.02,.53,t))
 			animate_organism(ghost, time, movement, 1.0)
 			ghost.material.set_shader_parameter("dissolve", digestion)
+
+	if dish!=null: dish.finish()
 
 func sync_water_impulses() -> void:
 	# Optical pressure fronts accompany the persistent simulation in Run.fluid.
@@ -750,91 +759,31 @@ func register_nucleus(sprite: Sprite2D, uv: Vector2) -> void:
 	sprite.material.set_shader_parameter("nucleus_uv", uv)
 
 const SpecimenView = preload("res://scripts/specimen_view.gd")
-# Each of these can change shape independently of others of its species.
-const INDIVIDUAL_SUBJECTS := ["bacterium","regent","bellwether","bell_bud","conjoined","shellback","divider","grazer","parasite","drifter"]
-
-# The expensive projection is shared by identical bodies. Per-body bending,
-# damage, cargo, nucleus position and animation phase remain on each sprite.
-var shared_views := {}
-var lens_tick := 0
-var lens_zoom := 1
+const DishWorld = preload("res://scripts/dish_world.gd")
+var dish: DishWorld
 var live_models := false
 
 func begin_lenses() -> void:
-	lens_tick += 1
 	live_models = game.visual_options.models and game.visual_quality>0 and DisplayServer.get_name()!="headless"
-	lens_zoom = clampi(roundi(get_global_transform_with_canvas().get_scale().x),1,3) if live_models else 1
-	for key in shared_views.keys():
-		var view = shared_views[key]
-		if not live_models or view.get_meta("used")<lens_tick-1 or view.get_meta("quality")!=game.visual_quality or view.get_meta("zoom")!=lens_zoom:
-			view.clear()
-			view.queue_free()
-			shared_views.erase(key)
-
-func shared_skin(sprite: Sprite2D, id: String, time: float, movement: float, action := "", progress := -1., current := 0.) -> void:
-	project_skin(sprite.material,id,sprite.texture,sprite.material.get_shader_parameter("nucleus_uv"),time,movement,0.,action,progress,current)
-
-func project_skin(mat: ShaderMaterial, id: String, source: Texture2D, uv: Vector2, time: float, movement: float, dock := 0., action := "", progress := -1., current := 0.) -> void:
 	if not live_models:
-		if mat.get_shader_parameter("projected"):
-			mat.set_shader_parameter("projected",false)
-			mat.set_shader_parameter("live_surface",null)
+		if dish!=null:
+			dish.clear()
+			dish = null
 		return
-	var key := id
-	if id=="phage": key += str(roundi(dock*5.))
-	elif not action.is_empty(): key += "/"+action
-	var lens = shared_views.get(key)
-	if lens==null:
-		lens = SpecimenView.new()
-		add_child(lens)
-		lens.bind_dish(id,game.visual_quality,source,uv,lens_zoom)
-		if lens.rig==null:
-			lens.queue_free()
-			return
-		lens.set_meta("quality",game.visual_quality)
-		lens.set_meta("zoom",lens_zoom)
-		shared_views[key] = lens
-	if lens.get_meta("used",-1)!=lens_tick:
-		lens.set_meta("used",lens_tick)
-		# Keep a stable pose for two simulation ticks on common species.
-		lens.pose(floorf(time*15.)/15.,movement,dock,action,progress,current)
-	if mat.get_shader_parameter("live_surface")!=lens.texture:
-		mat.set_shader_parameter("live_surface",lens.texture)
-		mat.set_shader_parameter("projected",true)
+	if dish==null:
+		dish = DishWorld.new()
+		add_child(dish)
+		dish.setup(self)
+	dish.begin()
 
 func sync_mother(sprite: Sprite2D, traits: Array, time: float, movement: float, meal := 0., shock := 0.) -> void:
 	var action := "Recoil" if shock>0. else "Special" if meal>0. else "Idle"
 	sync_specimen(sprite,"mother",time,movement,0.,action,1.-shock if shock>0. else meal if meal>0. else -1.)
 	if sprite.has_meta("lens"): sprite.get_meta("lens").set_traits(traits)
 
-func sync_specimen(sprite: Sprite2D, subject: String, time: float, movement: float, response: float = 0.0, action := "", progress := -1., current := 0.) -> void:
-	var live := live_models
-	var lens = sprite.get_meta("lens",null) if sprite.has_meta("lens") else null
-	var uv: Vector2 = sprite.material.get_shader_parameter("nucleus_uv")
-	if lens!=null and (not live or lens.get_meta("quality")!=game.visual_quality or lens.get_meta("zoom")!=lens_zoom):
-		lens.clear()
-		lens.queue_free()
-		lens = null
-		sprite.remove_meta("lens")
-		sprite.material.set_shader_parameter("projected",false)
-		sprite.material.set_shader_parameter("live_surface",null)
-	if not live: return
-	if lens==null:
-		lens = SpecimenView.new()
-		sprite.add_child(lens)
-		lens.bind_dish(subject,game.visual_quality,sprite.texture,uv,lens_zoom)
-		lens.set_meta("zoom",lens_zoom)
-		if lens.rig==null:
-			lens.queue_free()
-			return
-		sprite.set_meta("lens",lens)
-		lens.set_meta("quality",game.visual_quality)
-		# Preserve the sprite's native pixel coordinates. Damage sites, organ
-		# textures and cargo all use that same coordinate system.
-		sprite.material.set_shader_parameter("live_surface",lens.texture)
-		sprite.material.set_shader_parameter("projected",true)
-	lens.set_skin(sprite.texture)
-	lens.pose(time,movement,response,action,progress,current)
+func sync_specimen(sprite: Sprite2D, subject: String, time: float, movement: float, response := 0., action := "", progress := -1., current := 0.) -> void:
+	if dish!=null:
+		dish.track(sprite,subject,sprite.texture,sprite.material.get_shader_parameter("nucleus_uv"),time,movement,response,action,progress,current)
 
 func sync_enemy(body: Node2D, enemy: RefCounted, time: float, movement: float) -> void:
 	if enemy.kind=="amoeba":
@@ -849,8 +798,6 @@ func sync_enemy(body: Node2D, enemy: RefCounted, time: float, movement: float) -
 	for i in nuclei.size():
 		var sprite: Sprite2D = lobes[i]
 		var subject: String = enemy.form if Forms.valid_form(enemy.form,enemy.kind) else SpecimenView.model_for(enemy.kind)
-		# Share passive populations, while each hunter, boss or dividing cell
-		# samples its own action at the simulation's progress through that event.
 		var response := 0.0
 		var action := ""
 		var progress := -1.
@@ -904,10 +851,7 @@ func sync_enemy(body: Node2D, enemy: RefCounted, time: float, movement: float) -
 				progress = sin(PI*enemy.nudge_elapsed/enemy.NUDGE_DURATION)
 			elif enemy.kind in ["food","cyst","spore","warden"] or enemy.is_boss():
 				action = "Idle"
-		if enemy.kind in INDIVIDUAL_SUBJECTS or enemy.visitor:
-			sync_specimen(sprite,subject,time,movement,response,action,progress,current)
-		else:
-			shared_skin(sprite,subject,time,movement,action,progress,current)
+		sync_specimen(sprite,subject,time,movement,response,action,progress,current)
 		sprite.position = nuclei[i] - enemy.nucleus
 		sprite.rotation = (nuclei[1 - i] - nuclei[i]).angle() if nuclei.size() == 2 else (game.run.board.center - enemy.nucleus).angle()
 		if enemy.kind in ["grazer","parasite","divider","drifter","bacterium"] and enemy.heading.length_squared()>0.0:
@@ -953,6 +897,8 @@ func sync_enemy(body: Node2D, enemy: RefCounted, time: float, movement: float) -
 
 func sync_bridge(body: Node2D, first: Vector2, second: Vector2, time: float, movement: float, boss: bool, pulse: float) -> void:
 	var bridge: ColorRect = body.get_meta("bridge")
+	bridge.visible = dish==null or not dish.link_lobes(body.get_meta("lobes"),boss,pulse)
+	if not bridge.visible: return
 	var bounds := Rect2(first, Vector2.ZERO).expand(second).grow(35.0)
 	bridge.position = bounds.position
 	bridge.size = bounds.size

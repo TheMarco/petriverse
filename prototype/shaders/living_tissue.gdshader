@@ -17,8 +17,7 @@ uniform float threat_strength = 0.0;
 uniform float dissolve = 0.0;
 uniform float infection = 0.0;
 uniform float division = 0.0;
-uniform sampler2D live_surface : source_color, filter_linear, repeat_disable;
-uniform bool projected = false;
+uniform bool spatial_body = false;
 uniform float bell_breath = 0.0;
 uniform float visitor_open = 1.0;
 uniform float visitor_glow = 0.0;
@@ -117,10 +116,25 @@ void vertex() {
 void fragment() {
 	vec2 body_uv = kind<1.5 ? (UV-vec2(0.5))*1.6+vec2(0.5) : UV;
 	// Live combs fold in 3D. Only the painted version needs a second UV warp.
-	if (!projected) { body_uv = nucleus_uv+(body_uv-nucleus_uv)*(1.0+bell_breath*0.18*smoothstep(0.06,0.3,length(body_uv-nucleus_uv))); }
+	if (!spatial_body) { body_uv = nucleus_uv+(body_uv-nucleus_uv)*(1.0+bell_breath*0.18*smoothstep(0.06,0.3,length(body_uv-nucleus_uv))); }
 	vec2 visitor_delta = body_uv-nucleus_uv;
 	// Fold the outer lace inward, keeping the actual pearl target registered.
 	body_uv += visitor_delta*(1.0-visitor_open)*0.48*smoothstep(0.065,0.26,length(visitor_delta));
+	float signal_level = 1.;
+	// Keep legible injury, feeding and evolution markings over the mesh.
+	if (spatial_body) {
+		signal_level = max(max(shock,feeding),max(armor_damage,selected*.36));
+		signal_level = max(signal_level,max(visitor_glow,max(growth_pulse,min(.28,protection_layers*.11))));
+		signal_level = max(signal_level,max(infection*.62,invading_depth*.68));
+		if (kind>.5 && kind<1.5) {
+			signal_level = max(signal_level,max(threat_strength*.46,fatal_damage));
+			for (int k=0;k<7;k++) {
+				float site = 1.-smoothstep(core_radii[k]*.85,core_radii[k]*1.8+.001,length(body_uv-core_sites[k]));
+				signal_level = max(signal_level,site*max(core_damage[k],injury_pulse[k]));
+			}
+		}
+		if (signal_level<=0.) discard;
+	}
 	vec2 p = body_uv - nucleus_uv;
 	float radius = length(p);
 	float theta = atan(p.y, p.x);
@@ -212,17 +226,6 @@ void fragment() {
 	uv = nucleus_uv + (uv - nucleus_uv) * (1.0 + fold * (0.30 + 0.10 * sin(theta * 3.0 + phase)));
 	uv += organic_current(p*2.0,phase+born*2.0)*fold*0.022;
 	vec4 tissue = texture(TEXTURE, uv);
-	// Live viewport textures have no mip chain. Integrate the footprint of
-	// a screen pixel to keep subpixel hairs and combs continuous as they roll.
-	if (projected) {
-		vec2 a = dFdx(uv)*.26;
-		vec2 b = dFdy(uv)*.26;
-		vec4 projected_body = .25*(texture(live_surface,uv+a+b)+texture(live_surface,uv+a-b)
-			+texture(live_surface,uv-a+b)+texture(live_surface,uv-a-b));
-		// Mother's almost stationary skin carries growth-specific granules and
-		// injury landmarks. Keep their contrast at the final screen resolution.
-		tissue = (kind>.5 && kind<1.5) ? mix(tissue,projected_body,.48) : projected_body;
-	}
 	if (arrival < 1.0 && motion > 0.0) {
 		float blur = (1.0 - born) * 0.026 * pinned_core;
 		vec4 soft_tissue = (texture(TEXTURE, uv + vec2(blur, 0.0)) + texture(TEXTURE, uv - vec2(blur, 0.0)) + texture(TEXTURE, uv + vec2(0.0, blur)) + texture(TEXTURE, uv - vec2(0.0, blur))) * 0.25;
@@ -397,5 +400,6 @@ void fragment() {
 	// organisms to the dish while retaining sharp nuclei and distinct role hues.
 	color = pond_focal_tone(color,water_base,water_immersion);
 	color *= mix(1.0,pond_illumination(water_position,clock*motion,light_direction),step(0.001,water_immersion));
+	tissue.a *= clamp(signal_level,0.,1.);
 	COLOR = vec4(color, tissue.a * mix(0.50, 1.0, energy) * survival * emergence) * tint;
 }

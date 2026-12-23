@@ -128,7 +128,7 @@ func exercise() -> void:
 			RenderingServer.render_loop_enabled = true
 			await RenderingServer.frame_post_draw
 			RenderingServer.render_loop_enabled = false
-			expect(game.microscope.mother.has_meta("lens") and game.microscope.shared_views.has("cell"),"The exported game projects Mother and the colony cells in 3D")
+			expect(game.microscope.mother.has_meta("lens") and game.microscope.dish!=null and game.microscope.cells.any(func(cell): return cell.has_meta("lens")),"The exported game projects Mother and the colony cells in 3D")
 			expect(game.get_viewport().get_texture().get_image().save_png(output.path_join("microverse-release-smoke.png"))==OK,"Native release screenshot saved")
 	expect(game.run.integrity==game.run.max_integrity,"Capture preserves Mother health")
 	expect(game.run.cells.all(func(c): return c.is_ready()),"Captured cells recover")

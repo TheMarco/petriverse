@@ -56,9 +56,9 @@ func exercise() -> void:
 	if game.visual_options.models:
 		for item in game.home_pond.specimens:
 			var subject: String = "spore" if item.record.form.is_empty() else item.record.form
-			var view = game.microscope.shared_views.get(subject)
-			expect(view!=null and item.sprite.material.get_shader_parameter("live_surface")==view.texture,"Resident model "+subject)
-		expect(game.home_pond.wild_algae.all(func(s): return s.material.get_shader_parameter("projected")),"Wild algae use live models")
+			var view = item.sprite.get_meta("lens",null)
+			expect(view!=null and view.subject==subject and view.get_world_3d()==game.microscope.dish.stage.world_3d,"Resident model "+subject)
+		expect(game.home_pond.wild_algae.all(func(s): return s.has_meta("lens") and s.get_meta("lens").subject=="fern_desmid"),"Wild algae use live models")
 	expect(game.home_pond.specimens.size()==12 and game.home_pond.visible,"The habitat renders each saved resident with its own living sprite")
 	expect(game.home_pond.wild_algae.size()==9,"Three rescued specimen forms attract small non-player algae to the habitat")
 	expect(not game.hud.pond_button.get_rect().intersects(game.hud.journal_button.get_rect()),"Pond navigation and the field journal never overlap")
